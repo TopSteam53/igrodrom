@@ -9,6 +9,7 @@
 <script src="theme.js"></script>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="gamejam.css">
 </head>
 <body>
 <header class="top"><div class="w top-in">
@@ -24,6 +25,7 @@
     <button data-pane="overview" class="on">Обзор</button>
     <button data-pane="users">Пользователи</button>
     <button data-pane="games">Игры <span class="count" id="cntGames"></span></button>
+    <button data-pane="gamejam" id="jamAdminTab" class="hidden">Геймджем</button>
     <button data-pane="devs">Заявки <span class="count" id="cntDevs"></span></button>
     <button data-pane="avatars">Аватарки <span class="count" id="cntAvatars"></span></button>
     <button data-pane="reviews">Отзывы <span class="count" id="cntReviews"></span></button>
@@ -130,6 +132,14 @@
       </div>
       <div id="updatesBox"></div>
       <div class="rows" id="queue"></div>
+    </section>
+
+    <section class="pane hidden" id="pane-gamejam">
+      <h1 class="adm-title">Декабрьский геймджем</h1>
+      <p class="mut" data-phase></p>
+      <div class="jam-message" data-message role="status"></div>
+      <div data-draft></div>
+      <div data-entries class="jam-admin-list"></div>
     </section>
 
     <section class="pane hidden" id="pane-devs">
@@ -314,6 +324,8 @@
 
 
 <script src="app.js"></script>
+<script src="gamejam.js"></script>
+<script src="gamejam-admin.js"></script>
 <script>
 const { esc, fmt, avatarHTML, dialog, coinsText, COIN_SVG } = Igr;
 const $ = (i) => document.getElementById(i);
@@ -1218,6 +1230,9 @@ const ACTIONS = {
   'game.approve': 'публикация игры', 'game.reject': 'отклонение игры', 'game.delete': 'удаление игры',
   'game.feature': 'игра в подборку на главной', 'game.unfeature': 'снятие с главной',
   'game.update.approve': 'выпуск новой версии', 'game.update.reject': 'отказ в новой версии',
+  'gamejam.admitted': 'допуск к геймджему', 'gamejam.rejected': 'отклонение заявки на геймджем',
+  'gamejam.score': 'оценка жюри', 'gamejam.publish': 'публикация итогов геймджема',
+  'gamejam.vote.exclude': 'исключение голоса геймджема', 'gamejam.vote.restore': 'восстановление голоса геймджема',
   'developer.approve': 'одобрение разработчика', 'developer.reject': 'отказ в заявке разработчика',
   'team.add': 'назначение модератором', 'team.remove': 'снятие с модераторов',
   'review.delete': 'удаление отзыва', 'avatar.approve': 'одобрение аватарки', 'avatar.reject': 'отказ в аватарке', 'avatar.reset': 'сброс аватарки',
@@ -1262,7 +1277,7 @@ $('team').onclick = async (e) => {
 };
 
 $('themeSlot').replaceWith(IgrTheme.button());
-Igr.me().then((user) => {
+Igr.me().then(async (user) => {
   if (!user) { location.replace('login.html?next=admin.html'); return; }
   if (!user.canModerate) { location.replace('account.html'); return; }
   me = user;
@@ -1271,7 +1286,11 @@ Igr.me().then((user) => {
   $('roleBadge').textContent = user.isAdmin ? 'владелец' : 'модератор';
   $('roleBadge').classList.toggle('owner', user.isAdmin);
   document.querySelectorAll('.owner-only').forEach((el) => el.classList.toggle('hidden', !user.isAdmin));
-  $('paneSelect').innerHTML = [...document.querySelectorAll('#nav button')].filter((b) => user.isAdmin || !ownerPanes.has(b.dataset.pane))
+  if (await GameJam.enabled()) {
+    loaders.gamejam = GameJamAdmin.load;
+    $('jamAdminTab').classList.remove('hidden');
+  }
+  $('paneSelect').innerHTML = [...document.querySelectorAll('#nav button')].filter((b) => loaders[b.dataset.pane] && (user.isAdmin || !ownerPanes.has(b.dataset.pane)))
     .map((b) => `<option value="${b.dataset.pane}">${esc(b.textContent.trim())}</option>`).join('');
   $('adm').hidden = false;
   const start = location.hash.slice(1);

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Декабрьский геймджем — PlayGamely</title>
+<meta name="description" content="Конкурс браузерных игр PlayGamely для инди-разработчиков и команд. Призовой фонд 20 000 рублей, приём игр с 1 по 25 декабря.">
+<script src="/theme.js"></script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/gamejam.css">
+</head>
+<body>
+<header class="top"><div class="w top-in">
+  <a class="logo" href="/" aria-label="Gamely, на главную"><svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#FFC531"/><path d="M22.6 9.4A9 9 0 1 0 25 16" fill="none" stroke="#1C2140" stroke-width="4.2" stroke-linecap="round"/><path d="M14.6 12.2 21.2 16l-6.6 3.8z" fill="#1C2140" stroke="#1C2140" stroke-width="1.4" stroke-linejoin="round"/></svg><span>Gamely</span></a>
+  <nav class="jam-top-nav" aria-label="Разделы"><a href="/">Каталог</a><a href="/gamejam" aria-current="page">Геймджем</a></nav>
+  <a class="btn" id="login" href="/login">Войти</a>
+</div></header>
+
+<main class="w jam-page" id="jamPage">
+  <section class="jam-hero" aria-labelledby="jamTitle">
+    <div>
+      <p class="jam-kicker">Конкурс браузерных игр</p>
+      <h1 id="jamTitle">Декабрьский геймджем</h1>
+      <p class="jam-intro">Выберите тему и сделайте игру для браузера. Участвовать можно одному или с командой.</p>
+      <div class="jam-actions"><a class="btn primary hidden" id="jamEnter" href="/cabinet?gamejam=1">Подать игру</a><a class="jam-hero-link" href="#rules">Правила конкурса</a></div>
+      <p class="jam-hero-status" id="jamPhase" role="status">Загружаем состояние конкурса</p>
+    </div>
+    <div class="jam-prizes" aria-label="Денежные призы">
+      <span>Призовой фонд</span><strong>20 000 ₽</strong>
+      <ol><li><span>1-е место</span><b>10 000 ₽</b></li><li><span>2-е место</span><b>6 000 ₽</b></li><li><span>3-е место</span><b>4 000 ₽</b></li></ol>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="jamDatesTitle">
+    <div class="sec-head"><h2 id="jamDatesTitle">Расписание</h2><span class="mut">Время московское</span></div>
+    <dl class="jam-dates">
+      <div><dt>Приём игр</dt><dd>1–25 декабря 2026</dd></div>
+      <div><dt>Проверка и жюри</dt><dd>26–30 декабря</dd></div>
+      <div><dt>Голосование игроков</dt><dd>31 декабря – 4 января</dd></div>
+      <div><dt>Итоги</dt><dd>5 января 2027</dd></div>
+    </dl>
+  </section>
+  <section class="sec hidden" id="jamResults" aria-labelledby="jamResultsTitle">
+    <div class="sec-head"><h2 id="jamResultsTitle">Результаты</h2></div>
+    <ol class="jam-results" id="jamRanking"></ol>
+  </section>
+  <section class="sec" id="jamWorks" aria-labelledby="jamWorksTitle">
+    <div class="sec-head"><h2 id="jamWorksTitle">Игры геймджема</h2></div>
+    <p class="jam-empty" id="jamEmpty">Допущенные игры появятся здесь перед голосованием.</p>
+    <div class="jam-grid" id="jamGames"></div>
+  </section>
+  <section class="sec jam-rules" id="rules" aria-labelledby="jamRulesTitle">
+    <div class="sec-head"><h2 id="jamRulesTitle">Правила конкурса</h2></div>
+    <div class="panel jam-rules-body">
+      <h3>Как подать игру</h3>
+      <p>Откройте геймджем в кабинете разработчика и загрузите HTML или ZIP со сборкой. Если у вас ещё нет доступа к кабинету, подайте заявку разработчика. Приём игр закрывается 25 декабря в 23:59 МСК.</p>
+      <p>Участвуют инди-разработчики и команды любого размера. Можно подать одну активную заявку через аккаунт автора или представителя команды. Игра должна запускаться в браузере и ещё не быть опубликованной на PlayGamely. Тема, жанр и движок на ваш выбор.</p>
+      <h3>Материалы и использование ИИ</h3>
+      <p>Автор подтверждает права на все материалы игры. Можно использовать генеративный ИИ и готовые материалы, на которые у вас есть права. В заявке укажите, применяли ли вы ИИ и для чего. Декларация автора отображается рядом с игрой. Права на игру остаются у автора.</p>
+      <h3>Проверка и оценки</h3>
+      <p>Модераторы проверяют запуск игры и соблюдение правил. Жюри оценивает геймплей (до 30 баллов), оригинальность (до 25), понятность первых минут (до 20) и техническое качество и цельность (до 25). Баллы членов жюри усредняются.</p>
+      <p>У каждого аккаунта один голос за весь конкурс. До закрытия голос можно снять или перенести. Подтверждённая накрутка исключается из подсчёта. Игра с наибольшим числом действительных голосов получает 100 баллов игроков, остальные — пропорционально их голосам.</p>
+      <p>В итоговый балл входят 70% оценки жюри и 30% оценки игроков. При равенстве решает оценка жюри, затем балл жюри за геймплей. Если оба совпали, порядок определяет председатель жюри. Если действительных голосов игроков нет, места определяет жюри.</p>
+      <h3>Итоги и призы</h3>
+      <p>Организатор — PlayGamely. Итоги появятся на этой странице 5 января 2027 года. Призы выплатим победителям через 3–7 дней после объявления итогов.</p>
+      <a href="/contacts">Контакты организатора</a>
+    </div>
+  </section>
+</main>
+<footer><div class="w"><nav><a href="/">Каталог игр</a><a href="/developers">Разработчикам</a><a href="/contacts">Контакты</a></nav><div>© Gamely</div></div></footer>
+<script src="/app.js"></script>
+<script src="/gamejam.js"></script>
+<script>Igr.initHeader(); GameJam.page();</script>
+</body>
+</html>

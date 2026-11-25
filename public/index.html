@@ -10,6 +10,7 @@
 <script src="theme.js"></script>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="gamejam.css">
 </head>
 <body>
 <header class="top"><div class="w top-in">
@@ -17,6 +18,7 @@
   <form class="search" id="searchForm" action="index.html" role="search">
     <input id="q" name="q" type="search" placeholder="Найти игру…" autocomplete="off" aria-label="Поиск игр">
   </form>
+  <a class="jam-tab hidden" id="jamNav" href="/gamejam">Геймджем</a>
   <a class="btn" id="login" href="login.html">Войти</a>
 </div></header>
 <div class="static-note hidden" id="staticNote"><div class="w">Демо-версия без сервера: оценки, счётчики и кабинет авторов работают в полной версии.</div></div>
@@ -34,6 +36,11 @@
         <div class="hero-dots" id="heroDots"></div>
         <button class="hero-arrow" id="heroNext" type="button" aria-label="Следующая игра"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
       </div>
+    </section>
+    <section class="sec hidden" id="jamHome" aria-labelledby="jamHomeTitle">
+      <div class="sec-head"><h2 id="jamHomeTitle">Игры геймджема</h2><a href="/gamejam">Весь геймджем</a></div>
+      <div class="jam-home-lead" id="jamHomeLead"></div>
+      <div class="jam-grid hidden" id="jamHomeGames"></div>
     </section>
     <section class="sec hidden" id="tourSec" aria-label="Турнир недели"></section>
     <section class="sec hidden" id="inviteSec" aria-label="Позовите друзей"></section>
@@ -81,6 +88,8 @@
 </div></footer>
 
 <script src="app.js"></script>
+<script src="gamejam.js"></script>
+<script>GameJam.home();</script>
 <script>
 const { $, esc, loadCatalog, rating, isNew, cardHTML, initHeader, matches } = Igr;
 const params = new URLSearchParams(location.search);

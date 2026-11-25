@@ -21,6 +21,7 @@ import { createPartners, migratePartners } from './partners.js';
 import { createHero, migrateHero } from './hero.js';
 import { createSources, migrateSources } from './sources.js';
 import { createTgTasks, migrateTgTasks, telegramFromEnv } from './tgtasks.js';
+import { createGameJam } from './gamejam.js';
 import { slugify } from './slug.js';
 import {
   hashPassword, verifyPassword, DUMMY_HASH, newToken, sha256, newGameId, createLimiter,
@@ -106,7 +107,7 @@ class HttpError extends Error {
 export function createApp({
   dataDir, publicDir, adminEmails = [], secureCookies = false, previewSecret = randomBytes(32), trustProxy = false,
   seedDemoGames = false, ads = adsFromEnv(), site = siteFromEnv(),
-  now = Date.now, statsTz = 'Europe/Moscow',
+  now = Date.now, statsTz = 'Europe/Moscow', gamejamEnabled = false,
   mailer = logMailer(() => {}), siteUrl = 'http://localhost:3000',
   // Защита регистрации (билет формы и лимит с одного адреса). На сайте её включает index.js,
   // в тестах она выключена, чтобы заводить много аккаунтов подряд.
@@ -309,6 +310,9 @@ export function createApp({
     db, now, send, readJson, HttpError, requireUser, requireOwner, currentUser: (req) => currentUser(req), economy, logAction, siteUrl,
     secret: previewSecret, telegram, fetchImpl,
   });
+  const gamejam = gamejamEnabled ? createGameJam({
+    db, now, send, readJson, HttpError, currentUser, isAdmin, requireUser, requireDeveloper, requireModerator, requireOwner, logAction,
+  }) : null;
   if (seedDemoGames) seedDemo();
   for (const g of q.unslugged.all()) assignSlug(g.id, g.title);
 
@@ -830,6 +834,9 @@ export function createApp({
     const genre = String(url.searchParams.get('genre') || '');
     if (title.length < 2 || title.length > 60) throw new HttpError(400, 'Название: от 2 до 60 символов');
     if (!CATEGORIES.includes(genre)) throw new HttpError(400, 'Неизвестная категория');
+    const contest = url.searchParams.get('gamejam') === '1';
+    if (contest && !gamejam) throw new HttpError(404, 'Геймджем недоступен');
+    const entry = contest ? gamejam.application(url.searchParams, user) : null;
 
     const { files, yandexSdk } = await unpackBuild(req);
     const id = newGameId();
@@ -837,7 +844,24 @@ export function createApp({
     const size = files.reduce((n, f) => n + f.data.length, 0);
     const now = Date.now();
     const { cover, icon } = detectArt(files);
-    q.insertGame.run(id, user.id, title, genre, size, files.length, cover, icon, now, now);
+    const insert = () => q.insertGame.run(id, user.id, title, genre, size, files.length, cover, icon, now, now);
+    if (entry) {
+      try {
+        requireDeveloper(req);
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          insert();
+          gamejam.add(id, entry);
+          db.exec('COMMIT');
+        } catch (err) {
+          db.exec('ROLLBACK');
+          throw err;
+        }
+      } catch (err) {
+        await fs.promises.rm(gameDir(id), { recursive: true, force: true });
+        throw err;
+      }
+    } else insert();
     send(res, 201, {
       game: {
         id, title, genre, cover, icon, status: 'pending', size, file_count: files.length, created_at: now, preview_url: previewUrl(id),
@@ -1206,6 +1230,7 @@ export function createApp({
       ...games.map((g) => ({ loc: `${siteUrl}${gamePath(g)}`, lastmod: day(g.created_at) })),
       ...devs.map((id) => ({ loc: `${siteUrl}${devPath(id)}` })),
       ...['developers', 'tournament', 'terms', 'privacy', 'contacts'].map((f) => ({ loc: `${siteUrl}/${f}` })),
+      ...(gamejam ? [{ loc: `${siteUrl}/gamejam` }] : []),
     ];
     const body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
       urls.map((u) => `  <url><loc>${escHtml(u.loc)}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}</url>`).join('\n') +
@@ -1457,6 +1482,7 @@ export function createApp({
   function serveStatic(req, res, url) {
     let rel;
     try { rel = decodeURIComponent(url.pathname); } catch { return send(res, 400, { error: 'Bad path' }); }
+    if (!gamejam && /^\/gamejam(?:\.html)?\/?$/.test(rel)) return pageNotFound(req, res);
     let mm;
     if ((mm = rel.match(/^\/game\/([a-z0-9-]+)\/?$/))) {
       const game = q.gameBySlug.get(mm[1]);
@@ -1535,7 +1561,7 @@ export function createApp({
       db.prepare('SELECT 1').get();
       return send(res, 200, { ok: true });
     }
-    if (p === '/api/config' && m === 'GET') return send(res, 200, { ...publicConfig(ads, site), mail: mailer.enabled });
+    if (p === '/api/config' && m === 'GET') return send(res, 200, { ...publicConfig(ads, site), mail: mailer.enabled, gamejam: !!gamejam });
     if (p === '/ads.txt' && (m === 'GET' || m === 'HEAD')) return adsTxt(req, res);
     if (p === '/robots.txt' && (m === 'GET' || m === 'HEAD')) return robotsTxt(req, res);
     if (p === '/sitemap.xml' && (m === 'GET' || m === 'HEAD')) return sitemapXml(req, res);
@@ -1550,7 +1576,7 @@ export function createApp({
     if (p === '/api/password/reset' && m === 'POST') return resetPassword(req, res);
     if (p === '/api/email/verify' && m === 'POST') return confirmEmail(req, res);
     if (p === '/api/email/resend' && m === 'POST') return resendVerification(req, res);
-    const moduleRoute = economy.route(p, m) || avatars.route(p, m) || gamedev.route(p, m) || devref.route(p, m) || support.route(p, m) || admin.route(p, m) || rewards.route(p, m) || shop.route(p, m) || partners.route(p, m) || sources.route(p, m) || tgtasks.route(p, m) || hero.route(p, m);
+    const moduleRoute = economy.route(p, m) || avatars.route(p, m) || gamedev.route(p, m) || devref.route(p, m) || support.route(p, m) || admin.route(p, m) || rewards.route(p, m) || shop.route(p, m) || partners.route(p, m) || sources.route(p, m) || tgtasks.route(p, m) || hero.route(p, m) || gamejam?.route(p, m);
     if (moduleRoute) return moduleRoute(req, res, url);
     if (p === '/api/me' && m === 'GET') {
       const u = currentUser(req);

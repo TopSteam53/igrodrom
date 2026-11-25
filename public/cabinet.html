@@ -8,6 +8,7 @@
 <script src="theme.js"></script>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="gamejam.css">
 </head>
 <body>
 <header class="top"><div class="w top-in">
@@ -26,6 +27,7 @@
     <button data-tab="games" class="on">Мои игры</button>
     <button data-tab="stats">Статистика</button>
     <button data-tab="studio">Студия</button>
+    <button class="hidden" id="jamCabTab" data-tab="gamejam">Геймджем</button>
     <button data-tab="new" class="cab-new">+ Добавить игру</button>
   </nav>
 
@@ -81,9 +83,19 @@
     </div>
   </section>
 
+  <section class="cab-pane hidden" id="tab-gamejam">
+    <div class="panel narrow-left">
+      <h2>Декабрьский геймджем</h2>
+      <p id="jamCabPhase" role="status"></p>
+      <div class="jam-actions"><button type="button" class="btn primary hidden" id="jamCabSubmit">Подать игру</button><a href="/gamejam#rules">Правила конкурса</a></div>
+      <h3>Ваши заявки</h3>
+      <div id="jamCabEntries"></div>
+    </div>
+  </section>
+
   <section class="cab-pane hidden" id="tab-new">
     <div class="panel narrow-left">
-      <h2 style="margin-top:0">Новая игра</h2>
+      <h2 style="margin-top:0" id="uploadTitle">Новая игра</h2>
       <p class="mut">Загрузите сборку — после этого откроется карточка игры: описание, картинки, платформы.
         Модератор проверит игру и опубликует её в каталоге.</p>
       <form id="upForm">
@@ -95,6 +107,18 @@
           скрипты подключайте относительными путями (<code>img/hero.png</code>, а не <code>/img/hero.png</code>).
           Распакованный размер — до 300 МБ, до 5000 файлов. Игру с Яндекс Игр загружайте тем же архивом,
           что и в их консоль: Яндекс SDK у нас уже есть.</p>
+        <fieldset class="jam-fieldset hidden" id="jamUpload" disabled>
+          <legend>Заявка на геймджем</legend>
+          <label for="jamFormat">Кто подаёт игру</label>
+          <select id="jamFormat" required><option value="solo">Одиночный разработчик</option><option value="team">Команда</option></select>
+          <div class="hidden" id="jamTeamRow">
+            <label for="jamTeam">Название команды</label><input id="jamTeam" maxlength="80">
+          </div>
+          <label for="jamAi">Использование генеративного ИИ</label>
+          <select id="jamAi" required><option value="">Выберите вариант</option><option value="none">Без генеративного ИИ</option><option value="assisted">Частично использован ИИ</option><option value="mostly">Преимущественно создано с ИИ</option></select>
+          <fieldset class="jam-fieldset hidden" id="jamAiRow"><legend>Где использовали ИИ</legend><div class="jam-checks" id="jamAiAreas"></div></fieldset>
+          <label class="jam-confirm"><input id="jamEligible" type="checkbox" required><span>Эта игра ещё не опубликована на PlayGamely. У меня есть права на материалы, я принимаю <a href="/gamejam#rules" target="_blank" rel="noopener">правила конкурса</a>.</span></label>
+        </fieldset>
         <div class="err-text" id="upErr"></div>
         <button class="btn primary" id="upBtn">Загрузить и заполнить карточку</button>
       </form>
@@ -104,6 +128,7 @@
 
 
 <script src="app.js"></script>
+<script src="gamejam.js"></script>
 <script>
 const { esc, fmt, avatarHTML } = Igr;
 const $ = (i) => document.getElementById(i);
@@ -131,13 +156,22 @@ async function api(method, url, body, type = 'application/json') {
 }
 
 // ---------- вкладки ----------
-function openTab(name) {
+const jamFields = GameJam.uploadFields($('jamUpload'));
+function openTab(name, entry = false) {
   document.querySelectorAll('#cabNav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.cab-pane').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${name}`));
   if (name === 'stats') loadStats();
+  jamFields.set(name === 'new' && entry);
+  $('uploadTitle').textContent = entry ? 'Новая игра для геймджема' : 'Новая игра';
+  if (name === 'gamejam') {
+    $('jamCabPhase').textContent = 'Загружаем заявки';
+    $('jamCabSubmit').classList.add('hidden');
+    GameJam.cabinet().catch((err) => { $('jamCabPhase').textContent = err.message; });
+  }
   if (name === 'games' && !location.hash.startsWith('#game=')) closeEditor();
 }
 $('cabNav').onclick = (e) => { const b = e.target.closest('button'); if (b) { if (b.dataset.tab !== 'games') history.replaceState(null, '', location.pathname); openTab(b.dataset.tab); } };
+$('jamCabSubmit').onclick = () => openTab('new', true);
 
 // ---------- заявка разработчика ----------
 const APPLY_FORM = (a = {}) => `
@@ -196,6 +230,7 @@ $('upForm').onsubmit = async (e) => {
   $('upBtn').disabled = true; $('upBtn').textContent = 'Загружаем…';
   try {
     const qs = new URLSearchParams({ title: $('title').value, genre: $('genre').value });
+    jamFields.addTo(qs);
     const { game, yandex_sdk: yandexSdk } = await api('POST', `/api/games?${qs}`, f, sizeOk(f));
     $('upForm').reset();
     toast(yandexSdk ? 'Сборка загружена, Яндекс SDK подключён. Заполните карточку' : 'Сборка загружена. Заполните карточку');
@@ -558,13 +593,18 @@ $('themeSlot').replaceWith(IgrTheme.button());
 let me = null;
 function show(user) {
   me = user;
-  if (!user) { location.replace('login.html?next=cabinet.html'); return; }
+  if (!user) { location.replace(`login.html?next=${encodeURIComponent(`cabinet.html${location.search}`)}`); return; }
   $('login').innerHTML = `${avatarHTML(user, 26)}<span class="user-name">${esc(user.name)}</span>`;
   $('login').classList.add('user-btn');
   $('adminLink').classList.toggle('hidden', !user.canModerate);
   $('apply').classList.toggle('hidden', user.canPublish);
   $('cabinet').classList.toggle('hidden', !user.canPublish);
   if (!user.canPublish) { showApply(); return; }
+  GameJam.enabled().then((enabled) => {
+    if (!enabled) return;
+    $('jamCabTab').classList.remove('hidden');
+    if (!location.hash && new URLSearchParams(location.search).get('gamejam') === '1') openTab('gamejam');
+  });
   loadMine();
   loadStudio();
 }

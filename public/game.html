@@ -8,6 +8,7 @@
 <script src="theme.js"></script>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="gamejam.css">
 </head>
 <body>
 <header class="top"><div class="w top-in">
@@ -56,6 +57,23 @@
       <button class="btn sm" id="full">Во весь экран</button>
     </div>
 
+    <section class="panel jam-game hidden" id="jamGame" aria-labelledby="jamGameTitle">
+      <h2 id="jamGameTitle"><a href="/gamejam">Геймджем</a></h2>
+      <p data-jam-ai></p>
+      <p class="mut" data-jam-phase></p>
+      <div class="jam-actions hidden" data-jam-actions><button class="btn primary" type="button"></button></div>
+      <p class="jam-message" data-jam-message role="status"></p>
+      <details class="hidden">
+        <summary>Что понравилось?</summary>
+        <form class="jam-feedback">
+          <p class="mut">Эту обратную связь увидит организатор.</p>
+          <div class="jam-checks"></div>
+          <label for="jamFeedbackText">Ваше впечатление</label><textarea id="jamFeedbackText" name="text" rows="3" maxlength="400"></textarea>
+          <button class="btn sm" type="submit">Сохранить впечатление</button>
+          <p class="jam-message" role="status"></p>
+        </form>
+      </details>
+    </section>
     <p class="save-hint hidden" id="saveHint"></p>
     <aside class="ad-banner hidden" id="adBanner" aria-label="Реклама"></aside>
 
@@ -98,6 +116,7 @@
 </div></footer>
 
 <script src="app.js"></script>
+<script src="gamejam.js"></script>
 <script src="ads.js"></script>
 <script src="sdk-host.js"></script>
 <script>
@@ -126,6 +145,7 @@ async function load() {
     } catch {}
   }
   render(cat.games);
+  if (live) GameJam.onGame(game.id);
 }
 
 function render(all) {
