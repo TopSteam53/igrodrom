@@ -39,6 +39,11 @@ button{font:inherit;cursor:pointer;border:0;color:#fff;-webkit-tap-highlight-col
 .slot.kb .piece{transform:scale(1.12)}
 .slot.kb::after{content:'';position:absolute;inset:0;border-radius:14px;box-shadow:inset 0 0 0 2px #ffd23f;pointer-events:none}
 .slot.lift .piece{opacity:0}
+.slot.has-swap .piece{transform:translateY(-12px)}
+.swap-btn{position:absolute;z-index:1;bottom:4px;left:50%;transform:translateX(-50%);max-width:100%;min-height:32px;padding:4px 8px;border-radius:9px;background:#ffe066;color:#4a2400;font-size:12px;line-height:1.05;font-weight:800;white-space:nowrap}
+.swap-btn small{display:block;font-size:10px;font-weight:650}
+.swap-btn:disabled{opacity:.65}
+.swap-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #drag{position:fixed;left:0;top:0;transform-origin:0 0;z-index:10;pointer-events:none;display:none;filter:drop-shadow(0 10px 10px rgba(0,0,0,.45));will-change:transform}
 #fxl{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:hidden}
 .fly{position:absolute;border-radius:20%;background:linear-gradient(150deg,var(--l),var(--m) 52%,var(--d))}
@@ -84,8 +89,8 @@ button{font:inherit;cursor:pointer;border:0;color:#fff;-webkit-tap-highlight-col
 <div id="tray"><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
 <div id="fxl"></div>
 <div id="drag"></div>
-<div id="ov"><div class="card"><div id="ovT">Ходов нет</div><div id="ovS"></div><div id="ovR"></div><div class="btns"><button class="btn gold" id="coinChance"></button><button class="btn gold" id="chanceBtn">Второй шанс <small>▶ реклама</small></button><div id="ovM"></div><button class="btn" id="againBtn">Новая игра</button></div></div></div>
-<div id="toast"></div>
+<div id="ov"><div class="card"><div id="ovT">Ходов нет</div><div id="ovS"></div><div id="ovR"></div><div class="btns"><button class="btn gold" id="coinChance"></button><button class="btn gold" id="chanceBtn">Второй шанс <small>за рекламу</small></button><div id="ovM" role="status"></div><button class="btn" id="againBtn">Новая игра</button></div></div></div>
+<div id="toast" role="status"></div>
 <script src="../../sdk/v1.js"></script>
 <script>
 (function(){
@@ -108,7 +113,7 @@ var WSUM=SHAPES.reduce(function(a,s){return a+s.wt},0);
 var root=document.documentElement,boardEl=document.getElementById('board'),trayEl=document.getElementById('tray'),hud=document.getElementById('hud');
 var slots=[].slice.call(trayEl.children),dragEl=document.getElementById('drag'),fxl=document.getElementById('fxl'),comboChip=document.getElementById('comboChip');
 var scoreEl=document.getElementById('score'),bestEl=document.getElementById('best'),ov=document.getElementById('ov'),chanceBtn=document.getElementById('chanceBtn');
-var grid,tray,score=0,best=0,combo=0,comboLeft=0,chance=false,over=false,busy=false,paused=false,touched=false,mute=false;
+var grid,tray,score=0,best=0,combo=0,comboLeft=0,chance=false,swapped=false,over=false,busy=false,paused=false,touched=false,mute=false;
 var cellEls=[],C=40,G=4,PAD=8,STEP=44,TC=20,TG=2,BX=0,BY=0,BS=300;
 var drag=null,kbSel=-1,kbR=3,kbC=3;
 var sdk=null;
@@ -119,6 +124,11 @@ function randPiece(){var x=Math.random()*WSUM,i=0;for(;i<SHAPES.length-1;i++){x-
 function fits(g,p,r,c){var sh=SHAPES[p.s];for(var k=0;k<sh.cells.length;k++){var rr=r+sh.cells[k][0],cc=c+sh.cells[k][1];if(rr<0||cc<0||rr>=N||cc>=N||g[rr*N+cc]>=0)return false}return true}
 function fitsAny(g,p){var sh=SHAPES[p.s];for(var r=0;r<=N-sh.h;r++)for(var c=0;c<=N-sh.w;c++)if(fits(g,p,r,c))return true;return false}
 function anyFits(g,t){return t.some(function(p){return p&&fitsAny(g,p)})}
+function playablePiece(color){
+  var choices=[];
+  for(var i=0;i<SHAPES.length;i++){var p={s:i,c:color};if(fitsAny(grid,p))choices.push(p)}
+  return choices[Math.floor(Math.random()*choices.length)];
+}
 function newTray(){
   var t;
   for(var a=0;a<40;a++){t=[randPiece(),randPiece(),randPiece()];if(anyFits(grid,t))break}
@@ -180,12 +190,23 @@ function pieceEl(p,cs,gap){
   return d;
 }
 function renderTray(anim){
+  var canSwap=tray&&!swapped&&!over&&anyFits(grid,tray);
   slots.forEach(function(s,i){
-    s.innerHTML='';s.classList.toggle('kb',kbSel===i);s.classList.toggle('lift',!!drag&&drag.i===i);
+    s.innerHTML='';s.classList.toggle('kb',kbSel===i);s.classList.toggle('lift',!!drag&&drag.i===i);s.classList.remove('has-swap');
     var p=tray&&tray[i];if(!p)return;
-    var e=pieceEl(p,TC,TG);if(!fitsAny(grid,p))e.classList.add('no');
+    var blocked=!fitsAny(grid,p),e=pieceEl(p,TC,TG);
+    if(blocked)e.classList.add('no');
     if(anim){e.classList.add('in');e.style.animationDelay=(i*70)+'ms'}
     s.appendChild(e);
+    if(blocked&&canSwap){
+      s.classList.add('has-swap');
+      var btn=document.createElement('button');
+      btn.type='button';btn.className='swap-btn';btn.disabled=busy;
+      btn.setAttribute('aria-label','Заменить фигуру '+(i+1)+' за рекламу');
+      btn.innerHTML='Заменить<small>за рекламу</small>';
+      btn.addEventListener('click',function(){swapPiece(i)});
+      s.appendChild(btn);
+    }
   });
 }
 function updScore(){
@@ -274,7 +295,7 @@ function showOver(){
   ov.classList.add('show');beep(200,.3,'sawtooth',.06);
 }
 function newGame(){
-  grid=new Array(N*N).fill(-1);score=0;combo=0;comboLeft=0;chance=false;over=false;kbSel=-1;
+  grid=new Array(N*N).fill(-1);score=0;combo=0;comboLeft=0;chance=false;swapped=false;over=false;kbSel=-1;
   tray=newTray();ov.classList.remove('show');
   scoreEl.textContent=0;bestEl.textContent=best;comboChip.classList.remove('on');
   render();renderTray(true);
@@ -286,16 +307,34 @@ function userNewGame(){
   if(wasOver&&sdk){busy=true;sdk.ads.fullscreen().catch(function(){}).then(function(){busy=false;go()})}
   else go();
 }
+function rewardBusy(value){
+  busy=value;chanceBtn.disabled=value;
+  trayEl.querySelectorAll('.swap-btn').forEach(function(btn){btn.disabled=value});
+}
+async function requestReward(notice,apply){
+  if(!sdk){notice('Реклама ещё подключается. Попробуйте снова.');return}
+  rewardBusy(true);ensureAudio();
+  try{
+    var result=await Promise.resolve().then(function(){return sdk.ads.rewarded()}).catch(function(){return null});
+    if(result&&result.rewarded===true)apply();
+    else notice('Реклама недоступна или просмотр прерван. Бонус сохранён.');
+  }finally{rewardBusy(false)}
+}
+function swapPiece(i){
+  if(busy||paused||drag||swapped||over||!tray[i]||fitsAny(grid,tray[i])||!anyFits(grid,tray))return;
+  requestReward(toast,function(){
+    tray[i]=playablePiece(tray[i].c);
+    swapped=true;touched=true;kbSel=-1;
+    render();renderTray(true);save();
+    toast('Фигура заменена');
+  });
+}
 // Второй шанс — один за партию: за рекламу или, на площадке, за монетки.
 function secondChance(){
   if(busy||chance||!over)return;
-  busy=true;ensureAudio();
-  var p=sdk?sdk.ads.rewarded():Promise.resolve({rewarded:true});
-  p.catch(function(){return {rewarded:false}}).then(function(r){
-    busy=false;
-    if(!(r&&r.rewarded===true)){toast('Реклама не досмотрена — второй шанс не получен');return}
-    useChance();
-  });
+  var note=document.getElementById('ovM');
+  note.textContent='';
+  requestReward(function(text){note.textContent=text},useChance);
 }
 function coinSecondChance(){
   if(busy||chance||!over)return;
@@ -317,6 +356,12 @@ function useChance(){
   }
   var list=[];for(var a2=0;a2<3;a2++)for(var b2=0;b2<3;b2++){var k2=(bestA.r+a2)*N+bestA.c+b2;if(grid[k2]>=0)list.push(k2)}
   clearCells(list,bestA.r+1,bestA.c+1);
+  // Узкий очищенный квадрат может не вместить ни одну фигуру из лотка.
+  if(bestA.sc<100) {
+    var i=tray.findIndex(Boolean);
+    tray[i]={s:0,c:tray[i].c};
+    toast('Добавили блок 1×1, чтобы появился ход');
+  }
   popText('Второй шанс!',bestA.c+1.5,bestA.r+1.5,C*.7);
   chord(3,1);touched=true;
   render();renderTray(false);save();
@@ -389,7 +434,7 @@ function endDrag(cancel){
     setTimeout(function(){if(!drag)renderTray(false)},185);
   }
 }
-slots.forEach(function(s,i){s.addEventListener('pointerdown',function(e){if(e.button>0)return;e.preventDefault();startDrag(i,e)})});
+slots.forEach(function(s,i){s.addEventListener('pointerdown',function(e){if(e.button>0||e.target.closest('.swap-btn'))return;e.preventDefault();startDrag(i,e)})});
 window.addEventListener('pointermove',function(e){if(drag&&e.pointerId===drag.id)moveDrag(e.clientX,e.clientY)});
 window.addEventListener('pointerup',function(e){if(drag&&e.pointerId===drag.id){moveDrag(e.clientX,e.clientY);endDrag(false)}});
 window.addEventListener('pointercancel',function(e){if(drag&&e.pointerId===drag.id)endDrag(true)});
@@ -412,8 +457,9 @@ function kbPick(i){
   kbRender();
 }
 window.addEventListener('keydown',function(e){
+  if(e.target instanceof HTMLElement&&e.target.closest('button')&&(e.code==='Enter'||e.code==='Space'))return;
   if(ov.classList.contains('show')){if(e.code==='Enter'||e.code==='Space'){e.preventDefault();userNewGame()}return}
-  if(paused||drag||over)return;
+  if(paused||busy||drag||over)return;
   var k=e.key;
   if(k==='1'||k==='2'||k==='3'){kbPick(+k-1);return}
   if(e.code==='Tab'){e.preventDefault();var start=kbSel;for(var q=1;q<=3;q++){var j=((start<0?-1:start)+q+3)%3;if(tray[j]){kbPick(j);break}}return}
@@ -429,6 +475,7 @@ window.addEventListener('keydown',function(e){
     return;
   }
   if(k==='Escape'){kbSel=-1;kbRender();return}
+  if(e.code==='KeyR'&&kbSel>=0){swapPiece(kbSel);return}
   if(e.code==='KeyN')userNewGame();
 });
 
@@ -436,7 +483,7 @@ window.addEventListener('keydown',function(e){
 // sdk присваиваем только после чтения сохранения, иначе первое действие затрёт старую партию.
 function save(){
   if(!sdk)return;
-  sdk.data.set({v:1,best:best,mute:mute,game:{grid:grid,tray:tray,score:score,combo:combo,comboLeft:comboLeft,chance:chance}}).catch(function(){});
+  sdk.data.set({v:1,best:best,mute:mute,game:{grid:grid,tray:tray,score:score,combo:combo,comboLeft:comboLeft,chance:chance,swapped:swapped}}).catch(function(){});
 }
 function validGame(g){
   if(!g||typeof g!=='object'||!Array.isArray(g.grid)||g.grid.length!==N*N||!Array.isArray(g.tray)||g.tray.length!==3)return false;
@@ -452,7 +499,7 @@ function applySave(d){
   if(touched||!validGame(d.game))return;
   var g=d.game;
   grid=g.grid.slice();tray=g.tray.map(function(p){return p?{s:p.s,c:p.c}:null});score=Math.floor(g.score);
-  combo=Math.max(0,g.combo|0);comboLeft=Math.max(0,Math.min(3,g.comboLeft|0));chance=g.chance===true;
+  combo=Math.max(0,g.combo|0);comboLeft=Math.max(0,Math.min(3,g.comboLeft|0));chance=g.chance===true;swapped=g.swapped===true;
   scoreEl.textContent=score;if(score>best)best=score;bestEl.textContent=best;
   if(combo>=2){comboChip.textContent='Комбо ×'+combo;comboChip.classList.add('on')}
   render();renderTray(true);checkOver();
