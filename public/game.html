@@ -127,7 +127,7 @@
 
 <script src="app.js"></script>
 <script src="gamejam.js"></script>
-<script src="ads.js"></script>
+<script src="ads.js?v=fullscreen-2"></script>
 <script src="sdk-host.js"></script>
 <script>
 const { $, esc, fmt, loadCatalog, rating, cardHTML, iconHTML, initHeader, toast } = Igr;
@@ -303,7 +303,10 @@ function startGame({ countOnTouch = false } = {}) {
       return user ? { authorized: true, name: user.name, id: await IgrodromHost.playerIdFor(user.id, game.id) } : null;
     },
     onScore: () => { if (live) setTimeout(loadBoard, 300); },
-    onEvent: (type) => { if (type === 'game.input' && waitInput) { waitInput = false; if (live) startSession(); } },
+    onEvent: (type) => {
+      if (type === 'game.input' || type === 'game.start') IgrAds.start();
+      if (type === 'game.input' && waitInput) { waitInput = false; if (live) startSession(); }
+    },
     ...(live && { coins: coinsBridge, feedback: feedbackBridge }),
   });
   frame.src = game.src;
@@ -311,7 +314,6 @@ function startGame({ countOnTouch = false } = {}) {
   frame.setAttribute('sandbox', 'allow-scripts allow-pointer-lock');
   frame.setAttribute('allow', 'fullscreen; autoplay');
   splash.replaceWith(frame);
-  IgrAds.start();
   if (!countOnTouch) { frame.focus(); if (live) startSession(); return; }
   // Засчитаем, когда SDK в игре сообщит о первом касании или клавише (game.input).
   waitInput = true;

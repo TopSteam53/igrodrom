@@ -7,9 +7,11 @@
 //   yandex — Рекламная сеть Яндекса (Ya.Context.AdvManager);
 //   vk     — Рекламная сеть VK: баннер и полноэкранные блоки (за награду — отдельный полноэкранный блок);
 //   google — Google H5 Games Ads (adBreak).
-// Частота: полноэкранная не чаще раза в fullscreenInterval секунд и не в первые firstDelay секунд игры.
+// Частота полноэкранной рекламы: первая пауза после firstDelay секунд в видимой игре,
+// следующие показы ограничены fullscreenInterval секундами в той же вкладке.
 (function () {
-  const NONE = { provider: 'none', banner: 'none', fullscreenInterval: 60, firstDelay: 30 };
+  const NONE = { provider: 'none', banner: 'none', fullscreenInterval: 300, firstDelay: 90 };
+  const FULLSCREEN_STORAGE = 'gamely:last-fullscreen-ad';
   const SAFETY_MS = 90 * 1000; // если сеть не сообщила о закрытии, через это время игра продолжится
   const BANNER_WAIT_MS = 20 * 1000;
 
@@ -19,19 +21,49 @@
     .then((c) => { if (c && c.ads) config = { ...NONE, ...c.ads }; })
     .catch(() => {});
 
-  let startedAt = 0;
-  let lastFullscreen = 0;
+  let playStarted = false;
+  let visibleSince = null;
+  let visiblePlayMs = 0;
+  let lastFullscreen = null;
   let busy = false;
   let gameTracking = null;
+
+  function updatePlayVisibility() {
+    if (!playStarted) return;
+    const now = performance.now();
+    if (document.hidden) {
+      if (visibleSince !== null) visiblePlayMs += now - visibleSince;
+      visibleSince = null;
+    } else {
+      visibleSince ??= now;
+    }
+  }
+  document.addEventListener('visibilitychange', updatePlayVisibility);
+
+  function recordFullscreen() {
+    lastFullscreen = Date.now();
+    try { window.sessionStorage.setItem(FULLSCREEN_STORAGE, String(lastFullscreen)); } catch {}
+  }
+
+  function recentFullscreen(now) {
+    let latest = lastFullscreen;
+    try {
+      const stored = window.sessionStorage.getItem(FULLSCREEN_STORAGE);
+      const timestamp = stored === null ? NaN : Number(stored);
+      if (Number.isFinite(timestamp) && timestamp <= now && (latest === null || timestamp > latest)) latest = timestamp;
+    } catch {}
+    return latest !== null && now - latest < config.fullscreenInterval * 1000;
+  }
 
   function beginActivity(provider, format) {
     const tracking = gameTracking;
     const recorded = new Set();
     function report(event) {
-      if (!tracking || recorded.has(event)) return;
+      if (recorded.has(event)) return;
       if (event === 'unconfirmed' && (recorded.has('shown') || recorded.has('no_fill'))) return;
       recorded.add(event);
-      tracking.report({ provider, format, event });
+      if (format === 'fullscreen' && event === 'shown') recordFullscreen();
+      tracking?.report({ provider, format, event });
     }
     report('requested');
     return report;
@@ -225,7 +257,7 @@
   // Лимит ожидания включает загрузку скрипта и ответ сети.
   // За награду ждём дольше: своей заставки на этот случай больше нет (решение пользователя 31.10.2026),
   // а на телефоне ответ VK бывает и через 10 с.
-  const VK_WAIT_MS = 8000, VK_REWARD_WAIT_MS = 15000, VK_MAX_MS = 45000;
+  const VK_WAIT_MS = 3000, VK_REWARD_WAIT_MS = 15000, VK_MAX_MS = 45000;
   const loadVk = () => loadScript('https://ad.mail.ru/static/ads-async.js', {}, VK_REWARD_WAIT_MS);
 
   function removeQueuedVkAd(request) {
@@ -463,8 +495,12 @@
     get noAds() { return Date.now() < noAdsUntil; },
     get config() { return config; },
     trackGame(tracking) { gameTracking = tracking; },
-    /** Игрок нажал «Играть»: отсюда считаются первые секунды без рекламы. */
-    start() { startedAt = Date.now(); },
+    /** Отсчёт начинается при первом действии либо при старте игрового процесса. */
+    start() {
+      if (playStarted) return;
+      playStarted = true;
+      updatePlayVisibility();
+    },
 
     /**
      * Полноэкранная реклама между уровнями. hooks.open() вызывается прямо перед показом —
@@ -474,15 +510,15 @@
       await ready;
       const p = PROVIDERS[config.provider];
       const now = Date.now();
-      if (!p || !p.fullscreen || busy || Date.now() < noAdsUntil) return { shown: false };
-      if (now - startedAt < config.firstDelay * 1000) return { shown: false };
-      if (lastFullscreen && now - lastFullscreen < config.fullscreenInterval * 1000) return { shown: false };
+      if (!p?.fullscreen || busy || document.hidden || now < noAdsUntil) return { shown: false };
+      if (visibleSince === null || visiblePlayMs + performance.now() - visibleSince < config.firstDelay * 1000) return { shown: false };
+      if (recentFullscreen(now)) return { shown: false };
       busy = true;
       hooks.open?.();
       await leaveFrameFullscreen();
       try {
         const shown = await p.fullscreen().catch(() => false);
-        if (shown) lastFullscreen = Date.now();
+        if (shown) recordFullscreen();
         return { shown: !!shown };
       } finally { busy = false; }
     },
@@ -505,7 +541,7 @@
         const result = await p.rewarded().catch(() => false);
         if (result === null) return { rewarded: true, shown: false };
         // Досмотренная реклама за награду тоже сдвигает паузу перед следующей полноэкранной.
-        if (result) lastFullscreen = Date.now();
+        if (result) recordFullscreen();
         return { rewarded: !!result, shown: !!result };
       } finally { busy = false; }
     },

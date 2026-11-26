@@ -27,8 +27,8 @@ test('настройки рекламы из .env: значения по умо�
   const none = adsFromEnv({});
   assert.equal(none.provider, 'none');
   assert.equal(none.banner, 'none');
-  assert.equal(none.fullscreenInterval, 60);
-  assert.equal(none.firstDelay, 30);
+  assert.equal(none.fullscreenInterval, 300);
+  assert.equal(none.firstDelay, 90);
   assert.equal(adsFromEnv({ ADS_PROVIDER: 'casino' }).provider, 'none', 'неизвестная сеть — без рекламы');
   const y = adsFromEnv({ ADS_PROVIDER: 'yandex', ADS_BANNER: 'vk', ADS_FULLSCREEN_INTERVAL: '90', ADS_FIRST_DELAY: '0',
     ADS_YANDEX_REWARDED_TOUCH: ' R-A-1-2 ', ADS_TXT: 'a.com, 1, DIRECT\\nb.com, 2, RESELLER' });
@@ -47,6 +47,69 @@ test('настройки рекламы из .env: значения по умо�
   assert.equal(siteFromEnv({ METRIKA_ID: '<script>' }).metrika, '', 'в номер счётчика ничего лишнего');
   assert.equal(siteFromEnv({ VK_PIXEL_ID: '3456789' }).vkPixel, '3456789');
   assert.equal(siteFromEnv({ VK_PIXEL_ID: '12"><script>' }).vkPixel, '', 'в номер пикселя VK ничего лишнего');
+});
+
+test('полноэкранная реклама учитывает видимое время и общую паузу в той же вкладке', async () => {
+  const script = fs.readFileSync(path.join(root, 'ads.js'), 'utf8');
+  const storage = new Map();
+  let now = 1_000_000;
+  async function gamePage() {
+    let visibilityChange;
+    let networkRequests = 0;
+    let fill = false;
+    const sessionStorage = { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
+    const doc = {
+      hidden: false,
+      addEventListener(type, handler) { if (type === 'visibilitychange') visibilityChange = handler; },
+      createElement: () => ({ setAttribute() {}, remove() {} }),
+      head: { append: (el) => el.onload() },
+    };
+    const window = { sessionStorage, yaContextCb: { push: (callback) => callback() } };
+    window.Ya = { Context: { AdvManager: { render(params) {
+      networkRequests++;
+      if (!fill) { params.onError(); return; }
+      params.onRender({ product: 'rtb' });
+      params.onClose();
+    } } } };
+    vm.runInNewContext(script, {
+      window, document: doc, setTimeout, clearTimeout,
+      performance: { now: () => now }, Date: { now: () => now },
+      fetch: async () => ({ ok: true, json: async () => ({ ads: { provider: 'yandex', yandex: { fullscreenDesktop: 'block' } } }) }),
+      matchMedia: () => ({ matches: false }), navigator: { userAgent: '' },
+    });
+    const ads = window.IgrAds;
+    await ads.ready;
+    return {
+      ads,
+      hidden(value) { doc.hidden = value; visibilityChange(); },
+      setFill() { fill = true; },
+      get requests() { return networkRequests; },
+    };
+  }
+  const first = await gamePage();
+  now += 120_000;
+  assert.equal((await first.ads.fullscreen()).shown, false);
+  assert.equal(first.requests, 0, 'загрузка страницы не начинает отсчёт');
+  first.ads.start(); now += 40_000; first.hidden(true);
+  now += 120_000; assert.equal((await first.ads.fullscreen()).shown, false);
+  first.hidden(false); first.ads.start(); now += 49_999;
+  assert.equal((await first.ads.fullscreen()).shown, false);
+  assert.equal(first.requests, 0, 'время в скрытой вкладке не засчитывается');
+  now++;
+  assert.equal((await first.ads.fullscreen()).shown, false);
+  assert.equal(first.requests, 1, 'запрос на первой допустимой паузе');
+  first.setFill();
+  assert.equal((await first.ads.fullscreen()).shown, true, 'отсутствие объявления не расходует лимит');
+  const second = await gamePage();
+  second.setFill(); second.ads.start(); now += 90_000;
+  assert.equal((await second.ads.fullscreen()).shown, false, 'переход в другую игру не сбрасывает лимит показов');
+  now += 210_000;
+  second.ads.setNoAds(now + 1000);
+  assert.equal((await second.ads.fullscreen()).shown, false, 'день без рекламы действует');
+  assert.equal(second.requests, 0);
+  now += 1000;
+  assert.equal((await second.ads.fullscreen()).shown, true);
+  assert.equal(second.requests, 1);
 });
 
 test('/api/config и /ads.txt', async () => {

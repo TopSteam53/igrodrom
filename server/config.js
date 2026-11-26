@@ -17,8 +17,8 @@ export function adsFromEnv(env = {}) {
     provider: main,
     // Баннер под игрой может идти из другой сети, по умолчанию — из той же.
     banner: provider(env.ADS_BANNER, main),
-    fullscreenInterval: seconds(env.ADS_FULLSCREEN_INTERVAL, 60), // не чаще раза в N секунд
-    firstDelay: seconds(env.ADS_FIRST_DELAY, 30),                 // и не в первые N секунд игры
+    fullscreenInterval: seconds(env.ADS_FULLSCREEN_INTERVAL, 300), // не чаще раза в N секунд
+    firstDelay: seconds(env.ADS_FIRST_DELAY, 90),                 // и не в первые N секунд игры
     yandex: {
       fullscreenDesktop: str(env.ADS_YANDEX_FULLSCREEN_DESKTOP),
       fullscreenTouch: str(env.ADS_YANDEX_FULLSCREEN_TOUCH),
