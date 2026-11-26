@@ -41,7 +41,7 @@ const RATING_SQL = `(SELECT COUNT(*) FROM game_votes v WHERE v.game_id = g.id AN
                     (SELECT COUNT(*) FROM game_votes v WHERE v.game_id = g.id AND v.value = -1) AS dislikes,
                     (SELECT COALESCE(SUM(plays), 0) FROM play_daily d WHERE d.game_id = g.id) AS plays`;
 // Автор игры для игроков — название студии из заявки разработчика, у демо-игр — имя площадки.
-const AUTHOR_SQL = `CASE WHEN u.email = '${STUDIO_EMAIL}' THEN u.name ELSE COALESCE((SELECT a.studio FROM developer_applications a
+const AUTHOR_SQL = `CASE WHEN g.external_author != '' THEN g.external_author WHEN u.email = '${STUDIO_EMAIL}' THEN u.name ELSE COALESCE((SELECT a.studio FROM developer_applications a
                       WHERE a.user_id = g.author_id AND a.status = 'approved'), u.name) END AS author`;
 // Лимиты как у Яндекс Игр: игра оттуда переносится тем же архивом.
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // архив целиком
@@ -357,6 +357,7 @@ export function createApp({
       q.updateMeta.run(String(meta.title || slug).slice(0, 60), genre, age,
         String(meta.description || '').slice(0, 1500), String(meta.how_to_play || '').slice(0, 600), Date.now(), id);
       db.prepare('UPDATE games SET cover = ?, icon = ?, size = ?, file_count = ? WHERE id = ?').run(cover, icon, size, files.length, id);
+      db.prepare('UPDATE games SET external_author = ? WHERE id = ?').run(String(meta.author || '').slice(0, 100), id);
       // featured из meta.json — только для новой игры: дальше подборку ведёт владелец в админке, и перезапуск
       // сервера её не сбрасывает (раньше отметки «на главную» у демо-игр пропадали после каждого выката).
       if (fresh && Number.isInteger(meta.featured)) db.prepare('UPDATE games SET featured = ? WHERE id = ?').run(meta.featured, id);
