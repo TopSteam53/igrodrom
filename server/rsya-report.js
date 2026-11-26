@@ -32,8 +32,11 @@ export function createRsyaReport({ ads, token = '', revenueField = '', timezone,
     if (response.status === 401 || response.status === 403) throw new Error('РСЯ отклонила доступ. Проверьте OAuth-токен статистики.');
     if (!response.ok) throw new Error(`РСЯ вернула ошибку HTTP ${response.status}.`);
     const payload = await response.json();
-    if (payload.result !== 'ok' || !payload.data) throw new Error('РСЯ не смогла построить отчёт.');
-    return payload.data;
+    // Успешный ответ tree.json в РСЯ может содержать только data.tree.
+    const treeWithoutResult = resource === 'tree.json'
+      && payload?.result === undefined && Array.isArray(payload?.data?.tree);
+    if (payload?.data && (payload.result === 'ok' || treeWithoutResult)) return payload.data;
+    throw new Error('РСЯ не смогла построить отчёт.');
   }
 
   async function load(month, through) {

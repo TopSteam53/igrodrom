@@ -164,28 +164,30 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
   const token = 'test-statistics-token';
   let points = [];
   let reportError = false;
+  let treeError = false;
   let pagesFetched = 0;
   const fetchImpl = async (url, options) => {
     assert.equal(url.origin, 'https://partner.yandex.ru');
     assert.equal(options.headers.Authorization, `OAuth ${token}`);
     if (url.pathname.endsWith('/tree.json')) {
-      return Response.json({ result: 'ok', data: { tree: [{ id: 'payment',
+      const data = { tree: [{ id: 'payment',
         entity_fields: [{ id: 'tag_id' }, { id: 'complex_block_id' }],
-        fields: [{ id: 'shows' }, { id: 'test_reward', title: 'Вознаграждение партнёра' }],
-      }] } });
+        fields: [{ id: 'shows' }, { id: 'partner_wo_nds', title: 'Вознаграждение партнёра' }],
+      }] };
+      return Response.json(treeError ? { result: 'error', data } : { data });
     }
     const params = url.searchParams;
     assert.equal(params.get('currency'), 'RUB');
     assert.equal(params.get('vat'), 'false');
     assert.deepEqual(JSON.parse(params.get('filter')), ['page_id', 'IN', ['123']]);
     assert.deepEqual(params.getAll('entity_field'), ['tag_id', 'complex_block_id']);
-    assert.deepEqual(params.getAll('field'), ['test_reward', 'shows']);
+    assert.deepEqual(params.getAll('field'), ['partner_wo_nds', 'shows']);
     assert.ok(['2026-10-31', '2026-11-26'].includes(params.getAll('period')[1]));
     if (reportError) return new Response('', { status: 403 });
     pagesFetched++;
     const { offset } = JSON.parse(params.get('limits'));
     return Response.json({ result: 'ok', data: {
-      measures: { test_reward: { type: 'number' }, shows: { type: 'number' } },
+      measures: { partner_wo_nds: { type: 'number' }, shows: { type: 'number' } },
       points: offset === 0 ? points.slice(0, 2) : points.slice(2),
       is_last_page: offset > 0,
     } });
@@ -218,7 +220,7 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
   const second = await sliceOf(await publish('Вторая игра'));
   const point = (statId, revenue, blockId = block) => ({
     dimensions: { tag_id: String(statId), complex_block_id: blockId },
-    measures: [{ test_reward: revenue, shows: 30 }],
+    measures: [{ partner_wo_nds: revenue, shows: 30 }],
   });
   points = [point(first, '20.109'), point(second, 10), point(await sliceOf(studio), 40), point(0, 4), point(first, 99, home)];
 
@@ -241,6 +243,10 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
   );
   assert.deepEqual(loaded.report.authors, [{ id: user.id, name: 'Автор', due: 2108, paidOn: null }]);
 
+  treeError = true;
+  assert.equal((await post(endpoint + '/import' + october, {}, owner)).status, 502);
+  assert.equal(pagesFetched, 4);
+  treeError = false;
   reportError = true;
   const rejected = await post(endpoint + '/import' + october, {}, owner);
   assert.equal(rejected.status, 502);
