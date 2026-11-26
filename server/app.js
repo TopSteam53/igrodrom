@@ -24,6 +24,7 @@ import { createSources, migrateSources } from './sources.js';
 import { createTgTasks, migrateTgTasks, telegramFromEnv } from './tgtasks.js';
 import { createGameJam } from './gamejam.js';
 import { createGameAdSettlement } from './game-ad-settlement.js';
+import { createGameChallenges } from './game-challenges.js';
 import { slugify } from './slug.js';
 import {
   hashPassword, verifyPassword, DUMMY_HASH, newToken, sha256, newGameId, createLimiter,
@@ -301,6 +302,7 @@ export function createApp({
     studioEmail: STUDIO_EMAIL, avatars, economy,
   });
   const shop = createShop({ db, now, send, readJson, HttpError, requireUser, economy, avatars });
+  const challenges = createGameChallenges({ db, economy, now, send, readJson, HttpError, requireUser, currentUser, approvedGame });
   const partners = createPartners({
     db, now, dayOf: (t) => stats.dayOf(t), send, readJson, HttpError, requireUser, requireOwner, cookies, secureCookies, economy,
     logAction, siteUrl,
@@ -1151,9 +1153,11 @@ export function createApp({
     const key = `${user.id}|${id}`;
     if (scoreLimiter.blocked(key)) throw new HttpError(429, 'Слишком часто');
     scoreLimiter.fail(key);
-    const { changes } = rewards.onScore(id, board, user.id, score,
+    const { changes, weeklyMissionBonus } = rewards.onScore(id, board, user.id, score,
       (at) => q.lbUpsert.run(id, board, user.id, score, extra, at));
-    send(res, 200, { improved: changes > 0, entry: lbEntry(id, board, q.lbMine.get(id, board, user.id), user) });
+    const entry = lbEntry(id, board, q.lbMine.get(id, board, user.id), user);
+    if (weeklyMissionBonus) entry.weeklyMissionBonus = weeklyMissionBonus;
+    send(res, 200, { improved: changes > 0, entry });
   }
 
   // ---------- монетки ----------
@@ -1450,9 +1454,18 @@ export function createApp({
   }
 
   // /play/<id>/<file> — only approved games.
-  function playGame(req, res, id, rest) {
+  function playGame(req, res, id, rest, url) {
     const game = q.game.get(id);
     if (!game || game.status !== 'approved') return notFound(res);
+    if (id === challenges.gameId && url.searchParams.has('challenge') && ['', 'index.html'].includes(rest)) {
+      const level = challenges.levelById(url.searchParams.get('challenge'));
+      if (!level || !challenges.hasAccess(currentUser(req))) return notFound(res, 'Испытание недоступно', { 'Cache-Control': 'private, no-store' });
+      return serveFromDir(req, res, gameDir(id), rest, 'private, no-store', (buf) => {
+        const data = JSON.stringify(level).replace(/</g, '\\u003c');
+        const script = `<script id="challengeSpec" type="application/json">${data}</script>`;
+        return Buffer.from(buf.toString('utf8').replace('</head>', script + '\n</head>'));
+      });
+    }
     serveGameFile(req, res, id, rest, 'public, max-age=300');
   }
 
@@ -1638,7 +1651,7 @@ export function createApp({
     if (p === '/api/password/reset' && m === 'POST') return resetPassword(req, res);
     if (p === '/api/email/verify' && m === 'POST') return confirmEmail(req, res);
     if (p === '/api/email/resend' && m === 'POST') return resendVerification(req, res);
-    const moduleRoute = economy.route(p, m) || avatars.route(p, m) || gamedev.route(p, m) || devref.route(p, m) || support.route(p, m) || admin.route(p, m) || rewards.route(p, m) || shop.route(p, m) || partners.route(p, m) || sources.route(p, m) || tgtasks.route(p, m) || hero.route(p, m) || gamejam?.route(p, m) || gameAdSettlement.route(p, m);
+    const moduleRoute = economy.route(p, m) || avatars.route(p, m) || gamedev.route(p, m) || devref.route(p, m) || support.route(p, m) || admin.route(p, m) || rewards.route(p, m) || shop.route(p, m) || partners.route(p, m) || sources.route(p, m) || tgtasks.route(p, m) || hero.route(p, m) || gamejam?.route(p, m) || gameAdSettlement.route(p, m) || challenges.route(p, m);
     if (moduleRoute) return moduleRoute(req, res, url);
     if (p === '/api/me' && m === 'GET') {
       const u = currentUser(req);
@@ -1745,7 +1758,7 @@ export function createApp({
       res.writeHead(301, { Location: `${p}/${url.search}` });
       return res.end();
     }
-    if ((mm = p.match(/^\/play\/([0-9a-f]{16})\/(.*)$/)) && isRead) return playGame(req, res, mm[1], mm[2]);
+    if ((mm = p.match(/^\/play\/([0-9a-f]{16})\/(.*)$/)) && isRead) return playGame(req, res, mm[1], mm[2], url);
     if ((mm = p.match(/^\/preview\/([0-9a-f]{16})\.(\d+)\.([0-9a-f]{32})\/(.*)$/)) && isRead) {
       return previewGame(req, res, mm[1], mm[2], mm[3], mm[4]);
     }

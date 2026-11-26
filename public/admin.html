@@ -640,7 +640,7 @@ $('gameSettlementAuthors').onclick = openGameDeveloper;
 $('gameSettlementGames').onclick = openGameDeveloper;
 
 const FLOW = {
-  welcome: 'Подарок новичку', daily: 'Бонус за вход', grant: 'Выдал владелец', achievement: 'Достижения', tournament: 'Турнир недели',
+  welcome: 'Подарок новичку', daily: 'Бонус за вход', grant: 'Выдал владелец', achievement: 'Достижения', tournament: 'Турнир недели', weekly_game: 'Игровое задание недели',
   referral: 'Приглашения', partner: 'Промокоды блогеров', task: 'Задания (Telegram)', purchase: 'Покупка монеток', spend: 'Траты в играх', shop: 'Витрина', thanks: 'Спасибо авторам', no_ads: 'День без рекламы',
 };
 let ov = null;
@@ -745,7 +745,7 @@ $('uPager').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b && 
 $('uTable').onclick = (e) => { const tr = e.target.closest('[data-user]'); if (tr) openUser(Number(tr.dataset.user)); };
 
 const KIND = { purchase: 'Покупка', welcome: 'Подарок', daily: 'Бонус', grant: 'Выдача', spend: 'Трата', play: 'За игру',
-  achievement: 'Достижение', tournament: 'Турнир', referral: 'Приглашение' };
+  achievement: 'Достижение', tournament: 'Турнир', referral: 'Приглашение', weekly_game: 'Игровое задание' };
 async function openUser(id) {
   const d = await api('GET', `/api/admin/users/${id}`);
   const u = d.user;

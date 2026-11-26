@@ -32,6 +32,8 @@
       </div>
     </div>
 
+    <p class="challenge hidden" id="weeklyGameMission" aria-live="polite"></p>
+
     <div class="player" id="player">
       <span class="player-caption" id="playerCaption"></span>
       <button class="fs-exit" id="fsExit" type="button" aria-label="Свернуть игру">Свернуть</button>
@@ -62,6 +64,8 @@
       </span>
       <button class="btn sm hidden" id="thank" title="Отдать автору свои монетки — он увидит это в статистике">Поблагодарить автора</button>
       <span class="spacer"></span>
+      <button class="btn sm hidden" id="challengePack" type="button">Испытания</button>
+      <a class="btn sm hidden" id="classicGame">Обычная игра</a>
       <button class="btn sm" id="share">Поделиться</button>
       <button class="btn sm" id="full">Во весь экран</button>
     </div>
@@ -162,6 +166,21 @@ async function load() {
   playButton.onclick = () => startGame();
 
   const qs = new URLSearchParams(location.search);
+  if (live && game.slug === 'klondike') loadWeeklyMission().catch(() => {});
+  if (live && game.slug === 'blockpuzzle') {
+    $('challengePack').classList.remove('hidden');
+    $('challengePack').onclick = () => showChallengePack().catch((error) => toast(error.message, true));
+    $('classicGame').href = Igr.gameUrl(game) + '?play=1';
+    const challengeId = qs.get('challenge');
+    if (challengeId && !playRequested) {
+      try {
+        const pack = await coinFeature(challengePath());
+        const level = pack.owned && pack.levels.find((item) => item.id === challengeId);
+        if (level) { startGame({ level }); return; }
+        toast('Открой набор испытаний, чтобы начать', 'info');
+      } catch (error) { toast(error.message, true); }
+    }
+  }
   const directPlay = qs.get('play') === '1';
   if (directPlay) {
     qs.delete('play');
@@ -173,6 +192,94 @@ async function load() {
     // При переходе из рекламы игру открываем сразу, запуск считаем по первому действию игрока.
     requestAnimationFrame(() => startGame({ countOnTouch: true }));
   }
+}
+
+const challengePath = (id) => `/api/games/${game.id}/challenges${id ? '/' + encodeURIComponent(id) : ''}`;
+
+async function coinFeature(path, method = 'GET', body) {
+  const response = await fetch(path, {
+    method,
+    ...(body !== undefined && { headers: { 'content-type': 'application/json' }, body }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Не удалось загрузить данные. Попробуй ещё раз.');
+  return data;
+}
+
+async function showChallengePack() {
+  const button = $('challengePack');
+  if (button.disabled) return;
+  const url = Igr.gameUrl(game);
+  button.disabled = true;
+  try {
+    const pack = await coinFeature(challengePath());
+    const body = document.createElement('div');
+    const list = document.createElement('ul');
+    for (const level of pack.levels) {
+      const item = document.createElement('li');
+      if (pack.owned) {
+        const link = document.createElement('a');
+        link.href = `${url}?challenge=${encodeURIComponent(level.id)}`;
+        link.textContent = level.title;
+        item.append(link);
+      } else {
+        const name = document.createElement('strong');
+        name.textContent = level.title;
+        item.append(name);
+      }
+      const details = document.createElement('p');
+      details.textContent = level.result
+        ? `${level.description} Пройдено. Ходы: ${level.result.moves}. Очки: ${level.result.score}.`
+        : level.description;
+      item.append(details);
+      list.append(item);
+    }
+    const info = document.createElement('p');
+    info.textContent = pack.owned
+      ? 'Набор открыт. Выбери испытание.'
+      : `Три испытания открываются навсегда за ${pack.price} монет.`;
+    body.append(info, list);
+    const buttons = [{ text: 'Закрыть', value: false }];
+    if (pack.coins === null) buttons.push({ text: 'Войти', href: loginUrl(), cls: 'primary' });
+    else if (!pack.owned && pack.coins >= pack.price) {
+      buttons.push({ text: `Открыть за ${pack.price} монет`, value: true, cls: 'primary' });
+    }
+    if (!pack.owned && pack.coins !== null) {
+      const balance = document.createElement('p');
+      balance.textContent = `Баланс: ${Igr.coinsText(pack.coins)}.`;
+      body.append(balance);
+      if (pack.coins < pack.price) {
+        const mission = document.createElement('a');
+        mission.href = '/game/klondike';
+        mission.textContent = 'Заработать монеты в «Косынке»';
+        body.append(mission);
+      }
+    }
+    if (await Igr.dialog({ title: 'Испытания «Блок-пазла»', body, buttons })) {
+      const updated = await coinFeature(challengePath(), 'POST');
+      toast(`Набор открыт. Баланс: ${Igr.coinsText(updated.coins)}`, 'coins');
+      button.disabled = false;
+      await showChallengePack();
+    }
+  } finally { button.disabled = false; }
+}
+
+async function loadWeeklyMission() {
+  const mission = await coinFeature('/api/weekly-game-mission');
+  const panel = $('weeklyGameMission');
+  const endDate = new Date(mission.ends + 'T12:00:00Z').toLocaleDateString('ru-RU', {
+    day: 'numeric', month: 'long', timeZone: 'UTC',
+  });
+  panel.textContent = mission.done
+    ? `Задание недели выполнено. Получено ${Igr.coinsText(mission.coins)}.`
+    : `Задание недели. Первая победа до ${endDate} включительно принесёт ${Igr.coinsText(mission.coins)}.`;
+  if (!mission.signedIn) {
+    const signIn = document.createElement('a');
+    signIn.href = loginUrl();
+    signIn.textContent = 'Войти';
+    panel.append(' ', signIn);
+  }
+  panel.classList.remove('hidden');
 }
 
 function render(all) {
@@ -285,11 +392,11 @@ function renderScore() {
 
 // ---------- игра ----------
 let session = null, waitInput = false;
-function startGame({ countOnTouch = false } = {}) {
+function startGame({ countOnTouch = false, level = null } = {}) {
   const splash = $('splash');
   if (!splash) return;
   if (matchMedia('(max-width:760px)').matches) document.documentElement.classList.add('game-playing');
-  $('playerCaption').textContent = game.title;
+  $('playerCaption').textContent = level ? level.title : game.title;
   const frame = document.createElement('iframe');
   // SDK-хост слушает до загрузки игры, чтобы не пропустить её первое сообщение.
   IgrodromHost.attach(frame, {
@@ -302,15 +409,32 @@ function startGame({ countOnTouch = false } = {}) {
       const user = live ? await Igr.me() : null;
       return user ? { authorized: true, name: user.name, id: await IgrodromHost.playerIdFor(user.id, game.id) } : null;
     },
-    onScore: () => { if (live) setTimeout(loadBoard, 300); },
+    onScore: (entry) => {
+      if (live && !level) setTimeout(loadBoard, 300);
+      if (game.slug === 'klondike' && entry?.weeklyMissionBonus) {
+        toast(`Задание недели выполнено. +${Igr.coinsText(entry.weeklyMissionBonus)}`, 'coins');
+        loadWeeklyMission().catch(() => {});
+      }
+    },
     onEvent: (type) => {
       if (type === 'game.input' || type === 'game.start') IgrAds.start();
       if (type === 'game.input' && waitInput) { waitInput = false; if (live) startSession(); }
     },
-    ...(live && { coins: coinsBridge, feedback: feedbackBridge }),
+    ...(live && !level && { coins: coinsBridge, feedback: feedbackBridge }),
+    ...(level && {
+      store: {
+        get: async () => null,
+        set: (json) => coinFeature(challengePath(level.id), 'PUT', json),
+        clear: async () => {},
+      },
+      boards: IgrodromHost.memoryBoards(),
+    }),
   });
-  frame.src = game.src;
-  frame.title = game.title;
+  if (level) {
+    frame.src = `${game.src}?challenge=${encodeURIComponent(level.id)}`;
+    $('classicGame').classList.remove('hidden');
+  } else frame.src = game.src;
+  frame.title = level ? level.title : game.title;
   frame.setAttribute('sandbox', 'allow-scripts allow-pointer-lock');
   frame.setAttribute('allow', 'fullscreen; autoplay');
   splash.replaceWith(frame);

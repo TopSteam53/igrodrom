@@ -12,6 +12,9 @@ import { availableBoards, BLOCK_PUZZLE_ID, describeBoard } from './game-boards.j
 // Серия входов: день 1…7, потом круг повторяется, а счётчик дней подряд растёт дальше.
 export const STREAK_COINS = [5, 6, 7, 8, 10, 12, 20];
 export const TOURNAMENT_PRIZES = [150, 100, 50];
+const KLONDIKE_ID = sha256('demo:klondike').slice(0, 16);
+const KLONDIKE_BOARDS = new Set(['points-1', 'points-3']);
+const WEEKLY_MISSION_COINS = 5;
 // Приглашения (решения пользователя 27.10.2026: почта не нужна — SMTP нет; хватит двух разных игр). Друг засчитан,
 // когда сыграл в INVITE_GAMES разных игр (или подтвердил почту, когда она заработает).
 export const INVITE_COINS = 100;  // пригласившему за засчитанного друга
@@ -60,6 +63,11 @@ export const ACHIEVEMENTS = [
 
 export function migrateRewards(db) {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS weekly_klondike_rewards (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      week TEXT NOT NULL,
+      PRIMARY KEY (user_id, week)
+    );
     -- Полученные достижения: одно на аккаунт, награда — вместе со строкой. seen_at — игрок увидел уведомление.
     CREATE TABLE IF NOT EXISTS player_achievements (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -158,6 +166,9 @@ export function createRewards({
     ledger: db.prepare(`INSERT INTO coin_ledger (user_id, delta, kind, title, game_id, ref, created_at)
                         VALUES (?, ?, ?, ?, ?, ?, ?)`),
     coins: db.prepare('SELECT coins FROM users WHERE id = ?'),
+    missionDone: db.prepare('SELECT 1 FROM weekly_klondike_rewards WHERE user_id = ? AND week = ?'),
+    completeMission: db.prepare('INSERT OR IGNORE INTO weekly_klondike_rewards (user_id,week) VALUES (?,?)'),
+    klondikeStarted: db.prepare('SELECT first_at FROM user_played_games WHERE user_id = ? AND game_id = ?'),
     user: db.prepare('SELECT id, name, blocked_at, reg_ip, reg_vid FROM users WHERE id = ?'),
     // серия
     daily: db.prepare('SELECT daily_bonus_day, daily_streak FROM users WHERE id = ?'),
@@ -405,15 +416,22 @@ export function createRewards({
   // Результат из таблицы рекордов игры: если на этой неделе турнир по ней, он идёт и в зачёт турнира.
   function onScore(gameId, board, userId, score, recordPersonal) {
     const at = now(), week = weekOf(at);
-    const changes = tx(() => {
-      const result = recordPersonal(at);
+    const result = tx(() => {
+      const personal = recordPersonal(at);
       q.weeklyUpsert.run(week, gameId, board, userId, score, at);
       const t = q.tournament.get(week);
       if (t && t.game_id === gameId && t.board === board) q.tUpsert.run(t.week, userId, score, at);
-      return result;
+      let weeklyMissionBonus = 0;
+      const start = gameId === KLONDIKE_ID && KLONDIKE_BOARDS.has(board) && score > 0
+        ? q.klondikeStarted.get(userId, gameId) : null;
+      if (start && at - start.first_at >= 30_000 && q.completeMission.run(userId, week).changes) {
+        weeklyMissionBonus = WEEKLY_MISSION_COINS;
+        credit(userId, weeklyMissionBonus, 'weekly_game', 'Задание недели: победа в «Косынке»', `klondike:${week}`, gameId);
+      }
+      return { ...personal, weeklyMissionBonus };
     });
     checkAchievements(userId);
-    return changes;
+    return result;
   }
 
   const entry = (r, i, user) => ({ rank: i + 1, name: r.name, avatar: avatarUrl(r.avatar), ...lookOf(r), score: r.score, me: !!user && r.user_id === user.id });
@@ -679,6 +697,14 @@ export function createRewards({
   // Обработчик для пути и метода или null, если путь не наш.
   function route(p, m) {
     let mm;
+    if (p === '/api/weekly-game-mission' && m === 'GET') return (req, res) => {
+      const user = currentUser(req);
+      const week = weekOf(now());
+      send(res, 200, {
+        gameId: KLONDIKE_ID, coins: WEEKLY_MISSION_COINS,
+        ends: addDays(week, 6), signedIn: !!user, done: !!user && !!q.missionDone.get(user.id, week),
+      });
+    };
     if (p === '/api/me/rewards' && m === 'GET') return myRewards;
     if (p === '/api/me/invite' && m === 'GET') return myInvite;
     if (p === '/api/me/news' && m === 'POST') return myNews;

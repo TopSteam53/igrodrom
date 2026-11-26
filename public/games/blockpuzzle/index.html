@@ -67,6 +67,8 @@ button{font:inherit;cursor:pointer;border:0;color:#fff;-webkit-tap-highlight-col
 .btn.gold small{font-size:12px;font-weight:900;background:rgba(74,36,0,.16);border-radius:6px;padding:2px 6px}
 .btn.alt{background:rgba(255,255,255,.12);box-shadow:0 4px 0 rgba(0,0,0,.35)}
 .btn:disabled{opacity:.55;cursor:default}
+#retrySave[hidden]{display:none}
+.cell.wall{background:repeating-linear-gradient(130deg,#64748b 0 4px,#475569 4px 8px);box-shadow:inset 0 0 0 1px #94a3b8}
 #ovM:empty{display:none}
 #ovM{font-size:14px;font-weight:700;color:#ffb4c8}
 #toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-10px);z-index:30;background:rgba(30,6,30,.94);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:700;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(255,170,210,.3);max-width:90vw;text-align:center}
@@ -78,7 +80,7 @@ button{font:inherit;cursor:pointer;border:0;color:#fff;-webkit-tap-highlight-col
 <body>
 <div id="hud">
   <div class="box" id="scoreBox"><small>Счёт</small><b id="score">0</b></div>
-  <div class="box"><small>Рекорд</small><b id="best">0</b></div>
+  <div class="box"><small id="bestLabel">Рекорд</small><b id="best">0</b></div>
   <button class="ibtn" id="newBtn" title="Новая игра" aria-label="Новая игра"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>
   <button class="ibtn" id="muteBtn" aria-label="Звук" title="Звук"></button>
 </div>
@@ -87,7 +89,7 @@ button{font:inherit;cursor:pointer;border:0;color:#fff;-webkit-tap-highlight-col
 <div id="tray"><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
 <div id="fxl"></div>
 <div id="drag"></div>
-<div id="ov"><div class="card"><div id="ovT">Ходов нет</div><div id="ovS"></div><div id="ovR"></div><div class="btns"><button class="btn gold" id="chanceBtn">Второй шанс <small>за просмотр рекламы</small></button><div id="ovM" role="status"></div><button class="btn" id="againBtn">Новая игра</button></div></div></div>
+<div id="ov"><div class="card"><div id="ovT">Ходов нет</div><div id="ovS"></div><div id="ovR"></div><div class="btns"><button class="btn gold" id="chanceBtn">Второй шанс <small>за просмотр рекламы</small></button><div id="ovM" role="status"></div><button class="btn alt" type="button" id="retrySave" hidden>Повторить сохранение</button><button class="btn" id="againBtn">Новая игра</button></div></div></div>
 <div id="toast" role="status"></div>
 <script src="../../sdk/v1.js"></script>
 <script>
@@ -115,11 +117,21 @@ var grid,tray,score=0,best=0,combo=0,comboLeft=0,chance=false,swapped=false,over
 var cellEls=[],C=40,G=4,PAD=8,STEP=44,TC=20,TG=2,BX=0,BY=0,BS=300;
 var drag=null,kbSel=-1,kbR=3,kbC=3;
 var sdk=null;
+var specNode=document.getElementById('challengeSpec');
+var challenge=specNode?JSON.parse(specNode.textContent):null;
+var challengeMoves=0,pieceIndex=0,challengeWon=false,unsavedResult=null,resultPending=false;
+var retrySave=document.getElementById('retrySave');
+retrySave.onclick=saveChallenge;
+if(challenge){
+  document.title=challenge.title+' | Блок-пазл';
+  document.getElementById('bestLabel').textContent='Ходов осталось';
+  document.getElementById('againBtn').textContent='Повторить';
+}
 
 for(var i=0;i<N*N;i++){var ce=document.createElement('div');ce.className='cell';boardEl.appendChild(ce);cellEls.push(ce)}
 
 function randPiece(){var x=Math.random()*WSUM,i=0;for(;i<SHAPES.length-1;i++){x-=SHAPES[i].wt;if(x<0)break}return {s:i,c:Math.random()*COL.length|0}}
-function fits(g,p,r,c){var sh=SHAPES[p.s];for(var k=0;k<sh.cells.length;k++){var rr=r+sh.cells[k][0],cc=c+sh.cells[k][1];if(rr<0||cc<0||rr>=N||cc>=N||g[rr*N+cc]>=0)return false}return true}
+function fits(g,p,r,c){var sh=SHAPES[p.s];for(var k=0;k<sh.cells.length;k++){var rr=r+sh.cells[k][0],cc=c+sh.cells[k][1];if(rr<0||cc<0||rr>=N||cc>=N||g[rr*N+cc]!==-1)return false}return true}
 function fitsAny(g,p){var sh=SHAPES[p.s];for(var r=0;r<=N-sh.h;r++)for(var c=0;c<=N-sh.w;c++)if(fits(g,p,r,c))return true;return false}
 function anyFits(g,t){return t.some(function(p){return p&&fitsAny(g,p)})}
 function playablePiece(color){
@@ -128,6 +140,9 @@ function playablePiece(color){
   return choices[Math.floor(Math.random()*choices.length)];
 }
 function newTray(){
+  if(challenge)return Array.from({length:3},function(){
+    var i=pieceIndex++;return {s:challenge.pieces[i%challenge.pieces.length],c:i%COL.length};
+  });
   var t;
   for(var a=0;a<40;a++){t=[randPiece(),randPiece(),randPiece()];if(anyFits(grid,t))break}
   return t;
@@ -175,6 +190,7 @@ function render(prev){
     var e=cellEls[i],v=grid[i],cls='cell';
     if(hl[i]){cls+=' hl';setVars(e,pc)}
     else if(v>=0){cls+=' f';setVars(e,v)}
+    else if(v===-2)cls+=' wall';
     else if(ghost[i]){cls+=' gh';setVars(e,pc)}
     else if(bad[i])cls+=' bad';
     if(e.className.indexOf('pop')>=0&&v>=0)cls+=' pop';
@@ -188,7 +204,7 @@ function pieceEl(p,cs,gap){
   return d;
 }
 function renderTray(anim){
-  var canSwap=tray&&!swapped&&!over&&anyFits(grid,tray);
+  var canSwap=!challenge&&tray&&!swapped&&!over&&anyFits(grid,tray);
   slots.forEach(function(s,i){
     s.innerHTML='';s.classList.toggle('kb',kbSel===i);s.classList.toggle('lift',!!drag&&drag.i===i);s.classList.remove('has-swap');
     var p=tray&&tray[i];if(!p)return;
@@ -208,7 +224,9 @@ function renderTray(anim){
   });
 }
 function updScore(){
-  scoreEl.textContent=score;if(score>best)best=score;bestEl.textContent=best;
+  scoreEl.textContent=score;
+  if(challenge)bestEl.textContent=challenge.maxMoves-challengeMoves;
+  else {if(score>best)best=score;bestEl.textContent=best}
   scoreEl.classList.remove('bump');void scoreEl.offsetWidth;scoreEl.classList.add('bump');
   if(combo>=2){comboChip.textContent='Комбо ×'+combo;comboChip.classList.add('on')}else comboChip.classList.remove('on');
 }
@@ -244,11 +262,13 @@ function place(i,r,c){
     beep(260,.06,'triangle',.12);
   }
   score+=gained;
+  if(challenge)challengeMoves++;
   render();updScore();
   setTimeout(function(){cellEls.forEach(function(e){e.classList.remove('pop')})},300);
   var refill=!tray.some(Boolean);
   if(refill)tray=newTray();
   renderTray(refill);
+  if(challenge){checkChallenge(L.n);return}
   save();
   checkOver(true);
 }
@@ -292,8 +312,42 @@ function checkOver(fromMove){
   }
   setTimeout(showOver,450);
 }
+function checkChallenge(cleared){
+  challengeWon=challenge.goal==='empty'?grid.every(function(v){return v<0})
+    :challenge.goal==='double'?cleared>=2:score>=challenge.target;
+  if(!challengeWon&&challengeMoves<challenge.maxMoves&&anyFits(grid,tray))return;
+  over=true;showOver();
+  if(challengeWon){unsavedResult={score:score,moves:challengeMoves};saveChallenge()}
+}
+
+async function saveChallenge(){
+  if(!unsavedResult||resultPending)return;
+  var note=document.getElementById('ovM');
+  note.textContent='Сохраняем результат';
+  retrySave.hidden=true;
+  resultPending=true;
+  try{
+    if(!sdk||!onGamely())throw new Error('Сохранение недоступно');
+    await sdk.data.set(unsavedResult);
+    unsavedResult=null;
+    note.textContent='Результат сохранён';
+  }catch{
+    note.textContent='Результат не сохранился. Попробуй ещё раз.';
+    retrySave.hidden=false;
+  }finally{resultPending=false}
+}
+
 function showOver(){
   if(!over)return;
+  if(challenge){
+    document.getElementById('ovT').textContent=challengeWon?'Испытание пройдено':'Попробуй ещё раз';
+    document.getElementById('ovS').textContent='Очки: '+score+'. Ходы: '+challengeMoves+' из '+challenge.maxMoves+'.';
+    document.getElementById('ovR').textContent=challenge.description;
+    document.getElementById('ovM').textContent='';
+    chanceBtn.style.display='none';
+    ov.classList.add('show');
+    return;
+  }
   document.getElementById('ovT').textContent='Ходов нет';
   document.getElementById('ovS').textContent='Счёт: '+score;
   document.getElementById('ovR').textContent=score>0&&score>=best?'Новый рекорд!':'Рекорд: '+best;
@@ -303,12 +357,18 @@ function showOver(){
 }
 function newGame(){
   grid=new Array(N*N).fill(-1);score=0;combo=0;comboLeft=0;chance=false;swapped=false;over=false;kbSel=-1;
+  if(challenge){
+    challengeMoves=0;pieceIndex=0;challengeWon=false;unsavedResult=null;retrySave.hidden=true;
+    challenge.filled.forEach(function(i){grid[i]=3});
+    challenge.walls.forEach(function(i){grid[i]=-2});
+  }
   tray=newTray();ov.classList.remove('show');
-  scoreEl.textContent=0;bestEl.textContent=best;comboChip.classList.remove('on');
+  scoreEl.textContent=0;bestEl.textContent=challenge?challenge.maxMoves:best;comboChip.classList.remove('on');
   render();renderTray(true);
 }
 function userNewGame(){
-  if(busy)return;
+  if(busy||resultPending)return;
+  if(challenge){newGame();return}
   var wasOver=over;
   var go=function(){touched=true;newGame();save()};
   if(wasOver&&sdk){busy=true;sdk.ads.fullscreen().catch(function(){}).then(function(){busy=false;go()})}
@@ -328,7 +388,7 @@ async function requestReward(notice,apply){
   }finally{rewardBusy(false)}
 }
 function swapPiece(i){
-  if(busy||paused||drag||swapped||over||!tray[i]||fitsAny(grid,tray[i])||!anyFits(grid,tray))return;
+  if(challenge||busy||paused||drag||swapped||over||!tray[i]||fitsAny(grid,tray[i])||!anyFits(grid,tray))return;
   requestReward(toast,function(){
     tray[i]=playablePiece(tray[i].c);
     swapped=true;touched=true;kbSel=-1;
@@ -338,7 +398,7 @@ function swapPiece(i){
 }
 // Второй шанс — один за партию после подтверждённого просмотра рекламы.
 function secondChance(){
-  if(busy||chance||!over)return;
+  if(challenge||busy||chance||!over)return;
   var note=document.getElementById('ovM');
   note.textContent='';
   requestReward(function(text){note.textContent=text},useChance);
@@ -463,7 +523,7 @@ window.addEventListener('keydown',function(e){
 // ---------- сохранение через SDK ----------
 // sdk присваиваем только после чтения сохранения, иначе первое действие затрёт старую партию.
 function save(){
-  if(!sdk)return;
+  if(challenge||!sdk)return;
   sdk.data.set({v:1,best:best,mute:mute,game:{grid:grid,tray:tray,score:score,combo:combo,comboLeft:comboLeft,chance:chance,swapped:swapped}}).catch(function(){});
 }
 function validGame(g){
@@ -514,10 +574,10 @@ document.addEventListener('touchmove',function(e){e.preventDefault()},{passive:f
 document.addEventListener('contextmenu',function(e){e.preventDefault()});
 window.addEventListener('resize',function(){if(drag)endDrag(true);layout();render()});
 
-drawMute();newGame();layout();
+drawMute();newGame();layout();if(challenge)toast(challenge.description);
 if(window.Gamely)Gamely.init().then(function(s){
   return s.data.get().catch(function(){return null}).then(function(d){
-    sdk=s;applySave(d);
+    sdk=s;if(!challenge)applySave(d);
     sendRoundScore();
     if(touched)save(); // игрок успел походить до загрузки — сохраняем его партию и лучший рекорд
     s.on('pause',function(){paused=true;if(drag)endDrag(true);if(ac&&ac.suspend)ac.suspend().catch(function(){})});
