@@ -128,11 +128,20 @@ function showOver() {
 }
 
 // Между попытками — пауза для полноэкранной рекламы (частоту ограничивает площадка).
-function again() { if (state === 'over' && performance.now() - overAt > 350) { if (sdk) sdk.ads.fullscreen().catch(() => {}); reset(); } }
+let restarting = false;
+async function again() {
+  if (restarting || state !== 'over' || performance.now() - overAt <= 350 || $('cont').disabled) return;
+  if (sdk) {
+    restarting = true; $('again').disabled = true;
+    await sdk.ads.fullscreen().catch(() => {});
+    restarting = false; $('again').disabled = false;
+  }
+  reset();
+}
 
 let revived = false;
 async function contRun() {
-  if (state !== 'over' || revived) return;
+  if (restarting || state !== 'over' || revived) return;
   const ok = await Gamely.watchReward(sdk, $('cont'), (t) => { $('cm').textContent = t; });
   if (!ok || state !== 'over' || revived) return;
   revived = true;

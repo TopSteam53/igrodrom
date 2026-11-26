@@ -104,7 +104,16 @@ function newGame(){
   addRandom();addRandom();updScore(0);hideOv();
 }
 // Новая партия — естественная пауза для полноэкранной рекламы (частоту ограничивает площадка).
-function userNewGame(){if(sdk&&(over||score>0))sdk.ads.fullscreen().catch(function(){});touched=true;newGame();save()}
+var restarting=false;
+async function userNewGame(){
+  if(restarting||undoBtn.disabled)return;
+  if(sdk&&(over||score>0)){
+    restarting=true;
+    await sdk.ads.fullscreen().catch(function(){});
+    restarting=false;
+  }
+  touched=true;newGame();save();
+}
 
 // Сохранение через Gamely SDK: рекорд и незаконченная партия (поле, счёт, победа/продолжение).
 // sdk присваиваем только после чтения сохранения, иначе ранний ход затрёт старую партию.
@@ -154,7 +163,7 @@ function canMove(){
 }
 var DIRS=[[-1,0],[0,1],[1,0],[0,-1]];
 function move(d){
-  if(over||ov.classList.contains('show'))return;
+  if(restarting||over||ov.classList.contains('show'))return;
   flush();
   var dr=DIRS[d][0],dc=DIRS[d][1],rows=[0,1,2,3],cols=[0,1,2,3];
   if(dr===1)rows.reverse();if(dc===1)cols.reverse();
@@ -213,7 +222,7 @@ function rewind(){
   updScore(0);hideOv();touched=true;save();
 }
 undoBtn.addEventListener('click',function(){
-  if(!over||!hist.length||undoUsed>=UNDO_MAX)return;
+  if(restarting||!over||!hist.length||undoUsed>=UNDO_MAX)return;
   Gamely.watchReward(sdk,undoBtn,function(t){ovM.textContent=t})
     .then(function(ok){if(ok&&over)rewind()});
 });

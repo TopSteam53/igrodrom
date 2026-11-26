@@ -95,8 +95,14 @@ function face(k){
   else{mouth.setAttribute('d','M7.5 14q4.5 4 9 0');eyes.innerHTML='<circle cx="8.6" cy="9.6" r="1.5"/><circle cx="15.4" cy="9.6" r="1.5"/>'}
 }
 // Новая партия после начатой — пауза для полноэкранной рекламы (частоту ограничивает площадка).
-function newGame(){
-  if(started&&sdk)sdk.ads.fullscreen().catch(function(){});
+var restarting=false;
+async function newGame(){
+  if(restarting||contBtn.disabled)return;
+  if(started&&sdk){
+    restarting=true;
+    await sdk.ads.fullscreen().catch(function(){});
+    restarting=false;
+  }
   mine=new Array(W*H).fill(false);open=new Array(W*H).fill(false);flag=new Array(W*H).fill(false);adj=new Array(W*H).fill(0);
   started=false;ended=false;flags=0;opened=0;secs=0;boom=null;revived=false;clearInterval(timerId);timerEl.textContent='0';
   cells.forEach(function(c){c.className='c';c.innerHTML=''});
@@ -119,12 +125,12 @@ function draw(i){
   c.className=k;
 }
 function toggleFlag(i){
-  if(ended||open[i])return;
+  if(restarting||ended||open[i])return;
   flag[i]=!flag[i];flags+=flag[i]?1:-1;draw(i);updLeft();
   try{if(flag[i]&&navigator.vibrate)navigator.vibrate(25)}catch(e){}
 }
 function reveal(i){
-  if(ended||flag[i])return;
+  if(restarting||ended||flag[i])return;
   if(open[i]){chord(i);return}
   if(!started)plant(i);
   if(mine[i]){lose(i);return}
@@ -151,7 +157,7 @@ function lose(i){
   cells[i].classList.add('boom');cells[i].classList.remove('m');face('lose');
   setTimeout(function(){show('Бум!','Вы наткнулись на мину',!revived&&!!sdk)},500);
 }
-// Второй шанс: мина под флажком, поле и время как были. Один раз за партию, за монетки или (гостю и вне сайта) за рекламу.
+// Второй шанс за рекламу доступен один раз за партию.
 var boom=null,revived=false,contBtn=document.getElementById('cont'),ovM=document.getElementById('ovM');
 function revive(){
   if(!boom||revived)return;
@@ -164,7 +170,7 @@ function revive(){
   timerId=setInterval(function(){secs=Math.min(999,Math.floor((Date.now()-t0)/1000));timerEl.textContent=secs},250);
 }
 contBtn.addEventListener('click',function(){
-  if(!boom||revived)return;
+  if(restarting||!boom||revived)return;
   Gamely.watchReward(sdk,contBtn,function(t){ovM.textContent=t}).then(function(ok){if(ok)revive()});
 });
 function win(){

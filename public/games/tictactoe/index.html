@@ -231,9 +231,14 @@ function finish(w) {
   render(w);
 }
 
-function newGame(resetStarter) {
-  // После законченной партии — пауза для полноэкранной рекламы (частоту ограничивает площадка).
-  if (over && sdk) sdk.ads.fullscreen().catch(() => {});
+let restarting = false;
+async function newGame(resetStarter) {
+  if (restarting) return;
+  if (over && sdk) {
+    restarting = true;
+    await sdk.ads.fullscreen().catch(() => {});
+    restarting = false;
+  }
   gameId++; clearTimeout(aiTimer); busy = false;
   if (resetStarter) starter = 'X';
   else if (over || board.some(Boolean)) starter = starter === 'X' ? 'O' : 'X';
@@ -270,11 +275,11 @@ function render(w) {
 
 // ---------- управление ----------
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
-  if (mode === b.dataset.mode) return;
+  if (restarting || mode === b.dataset.mode) return;
   mode = b.dataset.mode; touched = true; newGame(true); save();
 }));
 document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', () => {
-  if (diff === b.dataset.diff) return;
+  if (restarting || diff === b.dataset.diff) return;
   diff = b.dataset.diff; touched = true; newGame(true); save();
 }));
 $('new').addEventListener('click', () => newGame(false));
