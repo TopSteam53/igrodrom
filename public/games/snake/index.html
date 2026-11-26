@@ -337,7 +337,7 @@ function die() {
   setTimeout(() => show('over'), 450);
   renderBoard(null);
   if (kind === 'endless' && sdk && score > 0) {
-    sdk.leaderboard.setScore(save.best).catch(() => {}).then(() => sdk.leaderboard.getEntries({ top: 5, around: 1 })).then(renderBoard, () => {});
+    sdk.leaderboard.setScore(score).catch(() => {}).then(() => sdk.leaderboard.getEntries({ top: 5, around: 1 })).then(renderBoard, () => {});
   }
 }
 

@@ -295,6 +295,7 @@ $('hintBtn').onclick = async () => {
 
 function win() {
   playing = false; clearInterval(timer); sfx.win(); sdk?.game.stop();
+  if (sdk) sdk.leaderboard.setScore(level, { board: 'level' }).catch(() => {});
   const st = starsFor(moves, spec.pairs);
   const old = save.stars[level - 1] || 0;
   save.stars[level - 1] = Math.max(old, st);

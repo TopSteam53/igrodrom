@@ -933,7 +933,7 @@ function die() {
   $('adRevive').classList.toggle('hidden', revived || !sdk);
   for (const id of ['inv', 'dashBtn', 'evt']) $(id).classList.add('hidden');
   renderBoard(null); show('over');
-  if (sdk && sec > 0) sdk.leaderboard.setScore(save.best).catch(() => {}).then(() => sdk.leaderboard.getEntries({ top: 5, around: 1 })).then(renderBoard, () => {});
+  if (sdk && sec > 0) sdk.leaderboard.setScore(sec).catch(() => {}).then(() => sdk.leaderboard.getEntries({ top: 5, around: 1 })).then(renderBoard, () => {});
 }
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function statsHTML() {

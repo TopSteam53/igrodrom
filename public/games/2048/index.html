@@ -183,8 +183,15 @@ function move(d){
   };
   pending={fn:fn,id:setTimeout(function(){pending=null;fn()},100)};
   updScore(add);
-  if(won&&!keep){keep=true;setTimeout(function(){showOv('Победа!','Вы собрали 2048. Счёт: '+score,true)},250)}
-  else if(!canMove()){over=true;setTimeout(function(){showOv('Ходов нет','Счёт: '+score+(score>=best&&score>0?' — новый рекорд!':''),false)},350)}
+  if(won&&!keep){
+    keep=true;
+    if(sdk&&score>0)sdk.leaderboard.setScore(score,{board:'points'}).catch(function(){});
+    setTimeout(function(){showOv('Победа!','Вы собрали 2048. Счёт: '+score,true)},250);
+  }else if(!canMove()){
+    over=true;
+    if(sdk&&score>0)sdk.leaderboard.setScore(score,{board:'points'}).catch(function(){});
+    setTimeout(function(){showOv('Ходов нет','Счёт: '+score+(score>=best&&score>0?' — новый рекорд!':''),false)},350);
+  }
   touched=true;save();
 }
 function showOv(t,s,cont){

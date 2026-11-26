@@ -794,7 +794,7 @@ async function gameOver() {
   runCrystals = 0; // кристаллы уже в копилке; при продолжении считаем заново
   renderBoard(null);
   if (sdk && score > 0) {
-    try { await sdk.leaderboard.setScore(save.best); } catch (e) { /* гость: в таблице только вошедшие */ }
+    try { await sdk.leaderboard.setScore(score); } catch (e) { /* гость: в таблице только вошедшие */ }
     renderBoard(await sdk.leaderboard.getEntries({ top: 5, around: 1 }).catch(() => null));
   }
 }

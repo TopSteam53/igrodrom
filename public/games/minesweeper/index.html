@@ -171,6 +171,7 @@ contBtn.addEventListener('click',function(){
 });
 function win(){
   ended=true;clearInterval(timerId);secs=Math.max(1,Math.floor((Date.now()-t0)/1000));timerEl.textContent=Math.min(999,secs);
+  if(sdk)sdk.leaderboard.setScore(-secs,{board:'time'}).catch(function(){});
   for(var j=0;j<W*H;j++)if(mine[j]&&!flag[j]){flag[j]=true;draw(j)}
   flags=M;updLeft();face('win');
   var rec=!best||secs<best;if(rec){best=secs;showBest();save()}

@@ -403,7 +403,11 @@ function onEnd(){
   if(mode==='ai'){
     var st=stats.ai[level];
     if(over==='d'){st.d++;t='Ничья';s='Партия закончилась вничью'}
-    else if((over==='w')===(human===1)){st.w++;t='Победа!';s='Вы обыграли компьютер ('+LEVELS[level].toLowerCase()+' уровень)';confetti()}
+    else if((over==='w')===(human===1)){
+      st.w++;t='Победа!';s='Вы обыграли компьютер ('+LEVELS[level].toLowerCase()+' уровень)';confetti();
+      var moves=hist.filter(function(position){return position.t===human}).length;
+      if(sdk&&moves>0)sdk.leaderboard.setScore(-moves,{board:'moves-'+level}).catch(function(){});
+    }
     else{st.l++;t='Поражение';s='Компьютер оказался сильнее — попробуйте ещё раз'}
   }else{
     if(over==='d'){stats.pvp.d++;t='Ничья'}else if(over==='w'){stats.pvp.w++;t='Победа белых!'}else{stats.pvp.b++;t='Победа чёрных!'}

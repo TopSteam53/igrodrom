@@ -201,6 +201,7 @@ function win(){
   done=true;hintStop();
   var t=Math.floor(elapsed),b=best[n],recM=!b||moves<b.m,recT=!b||t<b.t;
   best[n]={m:b?Math.min(b.m,moves):moves,t:b?Math.min(b.t,t):t};wins[n]++;
+  if(sdk)sdk.leaderboard.setScore(-Math.max(1,t),{board:'time-'+n}).catch(function(){});
   save();updHud();
   if(sdk)sdk.game.stop();
   for(var i=0;i<cells.length;i++){var v=cells[i];if(v){var el=tiles[v];el.style.animationDelay='';el.firstChild.style.animationDelay=((i/n|0)+(i%n))*55+'ms';el.classList.add('wave')}}

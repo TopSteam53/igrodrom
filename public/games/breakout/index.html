@@ -200,7 +200,7 @@ function gameOver(won) {
   $('adCont').classList.toggle('hidden', won || continued || !sdk);
   $('oAgain').textContent = `Заново с уровня ${level}`;
   renderBoard(null); show('over');
-  if (sdk && score > 0) sdk.leaderboard.setScore(save.best).catch(() => {}).then(() => sdk.leaderboard.getEntries({ top: 5, around: 1 })).then(renderBoard, () => {});
+  if (sdk && score > 0) sdk.leaderboard.setScore(score).catch(() => {}).then(() => sdk.leaderboard.getEntries({ top: 5, around: 1 })).then(renderBoard, () => {});
 }
 function cont(n) { continued = true; lives = n; resetBall(); state = 'serve'; show(null); sdk?.game.start(); cv.focus(); }
 function renderBoard(r) {

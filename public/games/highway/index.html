@@ -513,6 +513,7 @@ function finishRun() {
   state = 'over';
   const d = Math.floor(dist);
   const rec = d > best;
+  if (sdk && d > 0) sdk.leaderboard.setScore(d, { board: 'distance' }).catch(() => {});
   if (rec) best = d;
   bank += runCoins; runs++; touchedLocal = true;
   save();

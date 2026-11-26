@@ -376,6 +376,8 @@ function finishCounts(){
 function timeUp(){
   R.over=true;lock=false;needAd=true;
   var info=finishCounts();
+  var mask=['+','-','*','/'].reduce(function(bits,op,i){return bits|(R.ops.indexOf(op)>=0?1<<i:0)},0);
+  if(sdk&&R.score>0)sdk.leaderboard.setScore(R.score,{board:'points-'+R.diff+'-'+mask}).catch(function(){});
   save();
   if(sdk)sdk.game.stop();
   showResults(info);

@@ -96,6 +96,7 @@ const bucket = () => (mode === 'ai' ? diff : 'pvp');
 // ---------- сохранение через Gamely SDK: счёт по режимам и выбранный режим ----------
 // sdk присваиваем только после чтения, иначе ранняя партия затрёт сохранённый счёт.
 let sdk = null, touched = false;
+const unbeaten = { easy: 0, hard: 0 };
 function save() { if (sdk) sdk.data.set({ v: 1, mode, diff, scores }).catch(() => {}); }
 const cnt = v => (typeof v === 'number' && isFinite(v) && v > 0 ? Math.floor(v) : 0);
 function applySave(d) {
@@ -211,6 +212,10 @@ function finish(w) {
   over = true;
   const s = scores[bucket()];
   if (w.p === 'D') s.D++; else s[w.p]++;
+  if (mode === 'ai') {
+    unbeaten[diff] = w.p === 'O' ? 0 : unbeaten[diff] + 1;
+    if (sdk && unbeaten[diff] > 0) sdk.leaderboard.setScore(unbeaten[diff], { board: 'streak-' + diff }).catch(() => {});
+  }
   lastWin = w; touched = true; save();
   if (w.line) {
     w.line.forEach(i => cells[i].classList.add('hit'));

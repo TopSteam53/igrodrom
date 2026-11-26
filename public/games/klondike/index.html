@@ -535,6 +535,7 @@ function win(){
   won=true;busy=false;
   var t=Math.max(30,Math.round(elapsed)),bonus=Math.round(700000/t);
   score+=bonus;
+  if(sdk)sdk.leaderboard.setScore(score,{board:'points-'+drawN}).catch(function(){});
   stats.wins++;
   var rec=score>stats.best,recT=!stats.bestTime||elapsed<stats.bestTime;
   if(rec)stats.best=score;

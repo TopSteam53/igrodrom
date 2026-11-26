@@ -383,6 +383,7 @@ function showEnd(){
   drawArt(kind);
   if(kind==='won'){
     var done=level;level++;saveRaw();
+    if(sdk)sdk.leaderboard.setScore(done,{board:'picture'}).catch(function(){});
     fanfare();
     $('ovT').textContent=pic.name;
     $('ovS').textContent=strings?'Из картины вышло '+strings+' '+plural(strings,'нитка','нитки','ниток')+' бус.':'Картина разобрана.';

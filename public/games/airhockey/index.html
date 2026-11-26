@@ -341,6 +341,7 @@ function endMatch() {
   const w = score[1] >= WIN ? 1 : 2;
   if (mode === 'cpu') {
     if (w === 1) stats.wins[diff]++; else stats.losses[diff]++;
+    if (sdk && w === 1) sdk.leaderboard.setScore(score[1] - score[2], { board: 'goal-diff-' + diff }).catch(() => {});
     $('overTitle').textContent = w === 1 ? 'Победа!' : 'Поражение';
     $('overSub').textContent = w === 1 ? 'Вы обыграли компьютер (' + DIFF_NAMES[diff] + ' уровень). Побед на этом уровне: ' + stats.wins[diff]
       : 'Компьютер оказался сильнее. Попробуйте ещё раз!';

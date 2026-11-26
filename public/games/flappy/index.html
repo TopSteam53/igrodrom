@@ -138,6 +138,7 @@ function die() {
 
 function showOver() {
   state = 'over'; overAt = performance.now();
+  if (sdk && score > 0) sdk.leaderboard.setScore(score, { board: 'pipes' }).catch(() => {});
   $('sc').textContent = score; $('bs').textContent = best;
   $('nb').textContent = newBest && score > 0 ? 'Новый рекорд!' : '';
   // Продолжить с тем же счётом — один раз за попытку: за монетки или, гостю и вне сайта, за рекламу.

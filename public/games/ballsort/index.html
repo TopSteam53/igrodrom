@@ -395,6 +395,7 @@ function sparks(t){
 function win(){
   won=true;updUI();
   var moves=hist.length,done=level;
+  if(sdk)sdk.leaderboard.setScore(done,{board:'level'}).catch(function(){});
   level=level+1;init=null;hist=[];
   saveRaw();
   setTimeout(function(){

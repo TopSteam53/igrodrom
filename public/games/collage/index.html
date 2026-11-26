@@ -296,6 +296,7 @@ function stars(){var n=pieces.length,extra=moves-optimal;return extra<=Math.ceil
 function win(){
   if(done)return;done=true;
   var st=stars(),doneL=level;level++;saveRaw();fanfare();
+  if(sdk)sdk.leaderboard.setScore(doneL,{board:'level'}).catch(function(){});
   var star=function(on,i){return '<svg viewBox="0 0 24 24" style="animation-delay:'+(i*120)+'ms"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.2 1.3-6.6L2.5 9.3l6.6-.8z" fill="'+(on?'#ffc531':'none')+'" stroke="#232633" stroke-width="1.6" stroke-linejoin="round"/></svg>'};
   $('ovStars').innerHTML=[0,1,2].map(function(i){return star(i<st,i)}).join('');
   $('ovT').textContent='Коллаж '+doneL+' собран';

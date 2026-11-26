@@ -391,6 +391,7 @@ function submit(){
   g.guesses.push(w);cur='';touched=true;busy=true;
   var won=w===g.answer,lost=!won&&g.guesses.length===ROWS;
   if(won||lost){g.done=true;g.won=won;record(won,g.guesses.length)}
+  if(won&&sdk)sdk.leaderboard.setScore(-g.guesses.length,{board:'attempts-'+LEN}).catch(function(){});
   save();
   for(var c=0;c<LEN;c++)(function(c){
     var t=tileAt(r,c);

@@ -460,7 +460,7 @@ function endClassic(){
   $('rSub').textContent='Счёт '+score.toLocaleString('ru-RU')+', рекорд '+save.best.toLocaleString('ru-RU');
   $('rNext').classList.add('hidden');renderBoard(null);
   show('result');sfx.win();
-  if(sdk&&score>0)sdk.leaderboard.setScore(save.best).catch(function(){}).then(function(){return sdk.leaderboard.getEntries({top:5,around:1})}).then(renderBoard,function(){});
+  if(sdk&&score>0)sdk.leaderboard.setScore(score).catch(function(){}).then(function(){return sdk.leaderboard.getEntries({top:5,around:1})}).then(renderBoard,function(){});
 }
 function renderBoard(r){
   var el=$('board');

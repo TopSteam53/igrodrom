@@ -252,7 +252,7 @@ function place(i,r,c){
   if(refill)tray=newTray();
   renderTray(refill);
   save();
-  checkOver();
+  checkOver(true);
 }
 function clearCells(list,or,oc){
   var bx=BX,by=BY;
@@ -278,9 +278,20 @@ function popText(t,cx,cy,size){
   e.style.color=t.charAt(0)==='+'?'#ffe37a':'#fff';
   fxl.appendChild(e);setTimeout(function(){e.remove()},1000);
 }
-function checkOver(){
+var pendingRoundScore=0;
+function sendRoundScore(){
+  if(!sdk||!pendingRoundScore)return;
+  var result=pendingRoundScore;
+  pendingRoundScore=0;
+  if(onGamely())sdk.leaderboard.setScore(result,{board:'points'}).catch(function(){});
+}
+function checkOver(fromMove){
   if(anyFits(grid,tray)){over=false;return}
   over=true;
+  if(fromMove&&score>0){
+    pendingRoundScore=Math.max(pendingRoundScore,score);
+    sendRoundScore();
+  }
   setTimeout(showOver,450);
 }
 function showOver(){
@@ -538,6 +549,7 @@ drawMute();newGame();layout();
 if(window.Gamely)Gamely.init().then(function(s){
   return s.data.get().catch(function(){return null}).then(function(d){
     sdk=s;applySave(d);
+    sendRoundScore();
     if(touched)save(); // игрок успел походить до загрузки — сохраняем его партию и лучший рекорд
     s.on('pause',function(){paused=true;if(drag)endDrag(true);if(ac&&ac.suspend)ac.suspend().catch(function(){})});
     s.on('resume',function(){paused=false;if(ac&&ac.resume)ac.resume().catch(function(){})});

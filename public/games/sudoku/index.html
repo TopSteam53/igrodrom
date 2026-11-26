@@ -373,6 +373,7 @@ function checkWin(){
   for(var i=0;i<81;i++)if(val[i]!==sol[i])return false;
   done=true;touched=true;
   var t=Math.floor(elapsed),rec=best[diff]===null||t<best[diff];
+  if(sdk&&hints===0)sdk.leaderboard.setScore(-Math.max(1,t),{board:'time-'+diff}).catch(function(){});
   if(rec)best[diff]=t;wins[diff]++;
   save();
   for(i=0;i<81;i++)setAnim(i,'wave',1100,(ROW[i]+COL[i])*45);
