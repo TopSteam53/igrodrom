@@ -24,6 +24,7 @@ export function adsFromEnv(env = {}) {
       fullscreenTouch: str(env.ADS_YANDEX_FULLSCREEN_TOUCH),
       rewardedDesktop: str(env.ADS_YANDEX_REWARDED_DESKTOP),
       rewardedTouch: str(env.ADS_YANDEX_REWARDED_TOUCH),
+      rewardedGameIds: [...new Set(str(env.ADS_YANDEX_REWARDED_GAME_IDS).split(/[\s,]+/).filter((id) => /^[a-f0-9]{16}$/.test(id)))],
       banner: str(env.ADS_YANDEX_BANNER),
       homeBanner: str(env.ADS_YANDEX_HOME_BANNER),
     },
@@ -38,6 +39,12 @@ export function adsFromEnv(env = {}) {
     // Строки ads.txt; в .env переносы пишутся как \n. Файл DATA_DIR/ads.txt важнее.
     adsTxt: str(env.ADS_TXT).replace(/\\n/g, '\n'),
   };
+}
+
+export function rewardedProvider(ads, gameId) {
+  const yandex = ads.yandex;
+  return yandex?.rewardedDesktop && yandex?.rewardedTouch && yandex?.rewardedGameIds?.includes(gameId)
+    ? 'yandex' : ads.provider;
 }
 
 export function siteFromEnv(env = {}) {

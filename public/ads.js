@@ -149,13 +149,41 @@
       return closed;
     },
     async rewarded() {
-      const y = config.yandex || {};
-      const blockId = isTouch() ? y.rewardedTouch || y.rewardedDesktop : y.rewardedDesktop || y.rewardedTouch;
-      if (!blockId) return null; // формат не подключён — как без рекламы
+      const { rewardedDesktop, rewardedTouch } = config.yandex || {};
+      if (!rewardedDesktop && !rewardedTouch) return false;
       const report = beginActivity('yandex', 'rewarded');
-      let rewarded = false;
-      await yandexRender({ blockId, type: 'rewarded', platform: isTouch() ? 'touch' : 'desktop', onRewarded: (ok) => { rewarded = !!ok; } }, report)
-        .catch(() => null);
+      // Rewarded завершает показ через onRewarded. onClose документирован для других блоков.
+      window.yaContextCb = window.yaContextCb || [];
+      let active = true;
+      let showTimer;
+      const rewarded = await loadScript('https://yandex.ru/ads/system/context.js', {}, BANNER_WAIT_MS)
+        .then(() => settle((finish) => window.yaContextCb.push(() => {
+          if (!active) return;
+          try {
+            const manager = window.Ya?.Context?.AdvManager;
+            if (!manager) return finish(false);
+            const selected = manager.getPlatform?.();
+            const platform = ['touch', 'desktop'].includes(selected) ? selected : isTouch() ? 'touch' : 'desktop';
+            const blockId = platform === 'touch' ? rewardedTouch : rewardedDesktop;
+            if (!blockId) return finish(false);
+            showTimer = setTimeout(() => finish(false), BANNER_WAIT_MS);
+            manager.render({
+              blockId,
+              type: 'rewarded',
+              platform,
+              ...(gameTracking?.statId && { statId: gameTracking.statId }),
+              onRewarded: (isRewarded) => finish(isRewarded === true),
+              onError: (error) => { if (error?.type !== 'warning') finish(false); },
+              onRender: (data) => {
+                if (!active || !['direct', 'rtb'].includes(data?.product)) return;
+                clearTimeout(showTimer);
+                report('shown');
+              },
+            });
+          } catch { finish(false); }
+        }))).catch(() => false);
+      active = false;
+      clearTimeout(showTimer);
       if (rewarded) {
         report('shown');
         report('rewarded');
@@ -468,7 +496,7 @@
     async rewarded(hooks = {}) {
       await ready;
       await leaveFrameFullscreen();
-      const p = PROVIDERS[config.provider];
+      const p = PROVIDERS[gameTracking?.rewardedProvider ?? config.provider];
       if (busy) return { rewarded: false, shown: false };
       if (!p || !p.rewarded) return { rewarded: true, shown: false };
       busy = true;

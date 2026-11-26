@@ -116,6 +116,31 @@ test('рекламные баннеры, рекомендации и стары�
   }
 });
 
+test('Rewarded Яндекса для выбранной игры, VK для остальных игр и полноэкранных показов', async () => {
+  const puzzleId = '823fc2845064c19d';
+  const { base } = await start({
+    ADS_PROVIDER: 'vk', ADS_BANNER: 'yandex',
+    ADS_YANDEX_REWARDED_DESKTOP: 'R-A-1-3', ADS_YANDEX_REWARDED_TOUCH: 'R-A-1-4',
+    ADS_YANDEX_REWARDED_GAME_IDS: `неизвестный, ${puzzleId}, ${puzzleId}`,
+  });
+  const { games } = await (await fetch(`${base}/api/games`)).json();
+  const puzzle = games.find((game) => game.id === puzzleId);
+  const other = games.find((game) => game.id !== puzzleId);
+  assert.equal(puzzle.ad_rewarded_provider, 'yandex');
+  assert.equal(other.ad_rewarded_provider, 'vk');
+  const { game } = await (await fetch(`${base}/api/games/${puzzle.id}`)).json();
+  assert.equal(game.ad_rewarded_provider, puzzle.ad_rewarded_provider);
+  const activity = async (gameId, provider, format) => {
+    const r = await post(`${base}/api/games/${gameId}/ad-activity`, { provider, format, event: 'requested' });
+    return (await r.json()).counted;
+  };
+  assert.equal(await activity(puzzle.id, 'yandex', 'rewarded'), true);
+  assert.equal(await activity(puzzle.id, 'vk', 'rewarded'), false);
+  assert.equal(await activity(puzzle.id, 'vk', 'fullscreen'), true);
+  assert.equal(await activity(other.id, 'vk', 'rewarded'), true);
+  assert.equal(await activity(other.id, 'yandex', 'rewarded'), false);
+});
+
 test('активность по рекламе учитывается по месяцу, игре, сети и формату и видна только владельцу', async () => {
   let now = Date.parse('2026-10-31T20:59:00Z');
   const { base } = await start({ ADS_PROVIDER: 'vk', ADS_BANNER: 'yandex' }, { now: () => now, adminEmails: ['owner@test.ru'] });
@@ -161,6 +186,7 @@ test('активность по рекламе учитывается по ме�
 test('отчёт РСЯ, доля авторов, закрытие месяца и отметка о выплате', async () => {
   const block = 'R-A-123-1';
   const home = 'R-A-123-2';
+  const rewarded = 'R-A-123-3';
   const token = 'test-statistics-token';
   let points = [];
   let reportError = false;
@@ -192,7 +218,11 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
       is_last_page: offset > 0,
     } });
   };
-  const { base, dir } = await start({ ADS_BANNER: 'yandex', ADS_YANDEX_BANNER: block, ADS_YANDEX_HOME_BANNER: home }, {
+  const { base, dir } = await start({
+    ADS_PROVIDER: 'vk', ADS_BANNER: 'yandex', ADS_YANDEX_BANNER: block, ADS_YANDEX_HOME_BANNER: home,
+    ADS_YANDEX_REWARDED_DESKTOP: rewarded, ADS_YANDEX_REWARDED_TOUCH: 'R-A-123-4',
+    ADS_YANDEX_REWARDED_GAME_IDS: '823fc2845064c19d',
+  }, {
     now: () => Date.parse('2026-11-26T11:00:00+03:00'), adminEmails: ['owner@test.ru'], fetchImpl, yandexStatsToken: token,
   });
   const register = async (email, name) => {
@@ -231,7 +261,8 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
     dimensions: { tag_id: String(statId), complex_block_id: blockId },
     measures: [{ partner_wo_nds: revenue, shows: 30 }],
   });
-  points = [point(first, '20.109'), point(second, 10), point(await sliceOf(studio), 40), point(0, 4), point(first, 99, home)];
+  points = [point(first, '20.109'), point(second, 10), point(await sliceOf(studio), 40), point(0, 4),
+    point(first, 99, home), point(first, 0, rewarded)];
 
   const endpoint = `${base}/api/admin/game-ad-settlement`;
   const october = '?month=2026-10';
@@ -259,7 +290,7 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
   const breakdown = card(loaded);
   assert.deepEqual([breakdown.revenue, breakdown.due, breakdown.paid, breakdown.remaining], [3011, 2108, 0, 2108]);
   assert.deepEqual(breakdown.games.map((game) => [game.statId, game.shows, game.revenue, game.due]),
-    [[first, 30, 2011, 1408], [second, 30, 1000, 700], [third, null, null, null]]);
+    [[first, 60, 2011, 1408], [second, 30, 1000, 700], [third, null, null, null]]);
   assert.equal(card(loaded, other.user.id).revenue, null);
   assert.deepEqual(card(loaded, other.user.id).games.map((game) => game.title), ['Игра одноимённого автора']);
 

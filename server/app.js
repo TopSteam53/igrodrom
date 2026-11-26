@@ -7,7 +7,7 @@ import { openDb } from './db.js';
 import { demoGames } from './demo-games.js';
 import { extractZip, isZip, ZipError } from './zip.js';
 import { createStats } from './stats.js';
-import { adsFromEnv, siteFromEnv, publicConfig } from './config.js';
+import { adsFromEnv, siteFromEnv, publicConfig, rewardedProvider } from './config.js';
 import { logMailer } from './mail.js';
 import { createEconomy, migrateLedger, packsFromEnv, yookassaFromEnv } from './economy.js';
 import { createAvatars, migrateAvatars, avatarUrl } from './avatars.js';
@@ -960,7 +960,10 @@ export function createApp({
     const vote = token ? q.myVote.get(id, sha256(token)) : null;
     const { tags, languages, platforms, controls, screenshots, next_status, next_reason, next_size, next_file_count, next_at,
       site_metadata_from_cabinet, site_build_from_cabinet, ...rest } = game;
-    send(res, 200, { game: { ...rest, ...metaView(game), my_vote: vote ? vote.value : 0, ad_stat_id: stats.adSlice(id) } });
+    send(res, 200, { game: {
+      ...rest, ...metaView(game), my_vote: vote ? vote.value : 0,
+      ad_stat_id: stats.adSlice(id), ad_rewarded_provider: rewardedProvider(ads, id),
+    } });
   }
 
   // Нравится / не нравится. value: 1, -1 или 0 (снять оценку).
@@ -1235,6 +1238,7 @@ export function createApp({
     const game = q.game.get(id);
     if (!game || game.status !== 'approved') throw new HttpError(404, 'Игра не найдена');
     let enabled = ads.provider !== 'none';
+    if (kind === 'rewarded') enabled = rewardedProvider(ads, id) !== 'none';
     if (kind === 'banner' || kind === 'banner_rendered') enabled = ads.banner !== 'none';
     if (kind === 'recommendation') enabled = ads.banner === 'vk';
     const counted = enabled && !stats.isBot(req.headers['user-agent']) && stats.recordAd(id, kind, clientIp(req));
@@ -1244,7 +1248,7 @@ export function createApp({
   async function adActivity(req, res, id) {
     approvedGame(id);
     const { provider, format, event } = (await readJson(req)) || {};
-    const configured = format === 'banner' ? ads.banner : ads.provider;
+    const configured = format === 'rewarded' ? rewardedProvider(ads, id) : format === 'banner' ? ads.banner : ads.provider;
     const counted = provider === configured && !stats.isBot(req.headers['user-agent'])
       && stats.recordAdActivity(id, provider, format, event, clientIp(req));
     send(res, 200, { counted });
@@ -1645,7 +1649,9 @@ export function createApp({
       return send(res, 200, { categories: CATEGORIES, genres: CATEGORIES, ages: AGES });
     }
     if (p === '/api/games' && m === 'GET') {
-      return send(res, 200, { games: q.publicGames.all().map((g) => ({ ...g, tags: metaView(g).tags })) });
+      return send(res, 200, { games: q.publicGames.all().map((g) => ({
+        ...g, tags: metaView(g).tags, ad_rewarded_provider: rewardedProvider(ads, g.id),
+      })) });
     }
     if (p === '/api/games' && m === 'POST') return uploadGame(req, res, url);
     let mm;

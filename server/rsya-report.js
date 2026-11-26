@@ -16,7 +16,8 @@ export function createRsyaReport({ ads, token = '', revenueField = '', timezone,
   const yandex = ads.yandex || {};
   const blocks = new Set([
     ...(ads.banner === 'yandex' ? [yandex.banner] : []),
-    ...(ads.provider === 'yandex' ? [yandex.fullscreenDesktop, yandex.fullscreenTouch, yandex.rewardedDesktop, yandex.rewardedTouch] : []),
+    ...(ads.provider === 'yandex' ? [yandex.fullscreenDesktop, yandex.fullscreenTouch] : []),
+    ...(ads.provider === 'yandex' || yandex.rewardedGameIds?.length ? [yandex.rewardedDesktop, yandex.rewardedTouch] : []),
   ].filter((id) => /^R-[A-Z]+-\d+-\d+$/.test(id || '')));
   const pages = [...new Set([...blocks].map((id) => id.split('-')[2]))];
   const configured = Boolean(token && blocks.size);
