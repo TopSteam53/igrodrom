@@ -953,7 +953,7 @@ export function createApp({
     const vote = token ? q.myVote.get(id, sha256(token)) : null;
     const { tags, languages, platforms, controls, screenshots, next_status, next_reason, next_size, next_file_count, next_at,
       site_metadata_from_cabinet, site_build_from_cabinet, ...rest } = game;
-    send(res, 200, { game: { ...rest, ...metaView(game), my_vote: vote ? vote.value : 0 } });
+    send(res, 200, { game: { ...rest, ...metaView(game), my_vote: vote ? vote.value : 0, ad_stat_id: stats.adSlice(id) } });
   }
 
   // Нравится / не нравится. value: 1, -1 или 0 (снять оценку).
@@ -1227,6 +1227,15 @@ export function createApp({
     if (kind === 'banner' || kind === 'banner_rendered') enabled = ads.banner !== 'none';
     if (kind === 'recommendation') enabled = ads.banner === 'vk';
     const counted = enabled && !stats.isBot(req.headers['user-agent']) && stats.recordAd(id, kind, clientIp(req));
+    send(res, 200, { counted });
+  }
+
+  async function adActivity(req, res, id) {
+    approvedGame(id);
+    const { provider, format, event } = (await readJson(req)) || {};
+    const configured = format === 'banner' ? ads.banner : ads.provider;
+    const counted = provider === configured && !stats.isBot(req.headers['user-agent'])
+      && stats.recordAdActivity(id, provider, format, event, clientIp(req));
     send(res, 200, { counted });
   }
 
@@ -1680,6 +1689,13 @@ export function createApp({
     if ((mm = p.match(/^\/api\/games\/([0-9a-f]{16})\/play$/)) && m === 'POST') return playStart(req, res, mm[1]);
     if ((mm = p.match(/^\/api\/games\/([0-9a-f]{16})\/play-end$/)) && m === 'POST') return playEnd(req, res, mm[1]);
     if ((mm = p.match(/^\/api\/games\/([0-9a-f]{16})\/ad$/)) && m === 'POST') return adShown(req, res, mm[1]);
+    if ((mm = p.match(/^\/api\/games\/([0-9a-f]{16})\/ad-activity$/)) && m === 'POST') return adActivity(req, res, mm[1]);
+    if (p === '/api/admin/game-ad-activity' && m === 'GET') {
+      requireOwner(req);
+      const month = url.searchParams.get('month') ?? undefined;
+      if (month !== undefined && !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw new HttpError(400, 'Месяц в формате ГГГГ-ММ');
+      return send(res, 200, stats.adActivity(month));
+    }
     if (p === '/api/my/stats' && m === 'GET') {
       const user = requireDeveloper(req);
       const days = Number(url.searchParams.get('days') || 30);

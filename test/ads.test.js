@@ -13,9 +13,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'p
 const servers = [];
 after(async () => { for (const { server, dir } of servers) { await new Promise((r) => server.close(r)); fs.rmSync(dir, { recursive: true, force: true }); } });
 
-async function start(env) {
+async function start(env, options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'igrodrom-ads-'));
-  const server = createApp({ dataDir: dir, publicDir: root, seedDemoGames: true, ads: adsFromEnv(env), site: siteFromEnv(env) });
+  const server = createApp({ dataDir: dir, publicDir: root, seedDemoGames: true, ads: adsFromEnv(env), site: siteFromEnv(env), ...options });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   servers.push({ server, dir });
   return { base: `http://127.0.0.1:${server.address().port}`, dir };
@@ -114,6 +114,48 @@ test('рекламные баннеры, рекомендации и стары�
   } finally {
     db.close();
   }
+});
+
+test('активность по рекламе учитывается по месяцу, игре, сети и формату и видна только владельцу', async () => {
+  let now = Date.parse('2026-10-31T20:59:00Z');
+  const { base } = await start({ ADS_PROVIDER: 'vk', ADS_BANNER: 'yandex' }, { now: () => now, adminEmails: ['owner@test.ru'] });
+  const games = (await (await fetch(`${base}/api/games`)).json()).games.slice(0, 2);
+  const details = async (game) => (await (await fetch(`${base}/api/games/${game.id}`)).json()).game;
+  const slice = (await details(games[0])).ad_stat_id;
+  assert.ok(Number.isInteger(slice) && slice > 0);
+  assert.notEqual((await details(games[1])).ad_stat_id, slice);
+  assert.equal((await details(games[0])).ad_stat_id, slice);
+
+  const url = `${base}/api/games/${games[0].id}/ad-activity`;
+  const send = async (provider, format, event, headers) => (await (await post(url, { provider, format, event }, headers)).json()).counted;
+  assert.equal(await send('yandex', 'banner', 'requested'), true);
+  assert.equal(await send('yandex', 'banner', 'shown'), true);
+  await post(`${base}/api/games/${games[0].id}/ad`, { kind: 'banner_rendered' });
+  now += 120_000; // 1 ноября в часовом поясе статистики
+  for (const event of ['requested', 'no_fill', 'requested', 'shown', 'rewarded']) {
+    assert.equal(await send('vk', 'rewarded', event), true);
+  }
+  assert.equal(await send('vk', 'banner', 'shown'), false);
+  assert.equal(await send('yandex', 'banner', 'rewarded'), false);
+  assert.equal(await send('vk', 'rewarded', 'shown', { 'user-agent': 'Googlebot' }), false);
+  assert.equal(await send('vk', 'rewarded', 'recommendation'), false);
+
+  const report = `${base}/api/admin/game-ad-activity`;
+  assert.equal((await fetch(report)).status, 401);
+  const owner = await post(`${base}/api/register`, { email: 'owner@test.ru', password: 'secret123', name: 'Владелец' });
+  assert.equal(owner.status, 201);
+  const headers = { cookie: owner.headers.getSetCookie()[0].split(';')[0] };
+  const november = await (await fetch(report, { headers })).json();
+  assert.equal(november.month, '2026-11');
+  const { provider, format, requests, shown, no_fill, unconfirmed, rewards } = november.rows.find((row) => row.id === games[0].id);
+  assert.deepEqual({ provider, format, requests, shown, no_fill, unconfirmed, rewards },
+    { provider: 'vk', format: 'rewarded', requests: 2, shown: 1, no_fill: 1, unconfirmed: 0, rewards: 1 });
+  const october = await (await fetch(`${report}?month=2026-10`, { headers })).json();
+  const banner = october.rows.find((row) => row.id === games[0].id);
+  assert.equal(banner.stat_id, slice);
+  assert.equal(banner.provider, 'yandex');
+  assert.equal(banner.shown, 1, 'старый счётчик существует отдельно');
+  assert.equal((await fetch(`${report}?month=2026-13`, { headers })).status, 400);
 });
 
 // ---------- площадка и игра: пауза на время рекламы ----------

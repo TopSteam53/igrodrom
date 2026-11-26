@@ -130,6 +130,29 @@ export function openDb(file) {
       banner     INTEGER NOT NULL DEFAULT 0, -- загруженные баннеры
       PRIMARY KEY (game_id, day)
     );
+
+    -- Срезы РСЯ выдаются один раз для игры, номер удалённой игры не переиспользуется.
+    CREATE TABLE IF NOT EXISTS game_ad_slices (
+      stat_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      game_id TEXT NOT NULL UNIQUE REFERENCES games(id) ON DELETE CASCADE
+    );
+    INSERT INTO game_ad_slices (game_id)
+      SELECT id FROM games WHERE id NOT IN (SELECT game_id FROM game_ad_slices) ORDER BY created_at, id;
+    CREATE TRIGGER IF NOT EXISTS game_ad_slice_on_insert AFTER INSERT ON games
+    BEGIN
+      INSERT INTO game_ad_slices (game_id) VALUES (NEW.id);
+    END;
+
+    -- События страницы игры для диагностики рекламы. Денежных данных здесь нет.
+    CREATE TABLE IF NOT EXISTS game_ad_activity (
+      day         TEXT NOT NULL,
+      game_id     TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+      provider    TEXT NOT NULL,
+      format      TEXT NOT NULL,
+      event       TEXT NOT NULL,
+      count       INTEGER NOT NULL,
+      PRIMARY KEY (day, game_id, provider, format, event)
+    );
   `);
 
   db.exec(`

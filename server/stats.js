@@ -10,6 +10,9 @@ const END_GRACE_MS = MAX_SESSION_SEC * 1000 + 10 * 60 * 1000;
 const MAX_PLAYS_PER_IP_GAME_DAY = 30;
 const MAX_ADS_PER_IP_GAME_DAY = 300; // защита от накрутки показов одним браузером
 export const AD_KINDS = ['fullscreen', 'rewarded', 'banner', 'banner_rendered', 'recommendation'];
+const AD_FORMATS = ['banner', 'fullscreen', 'rewarded'];
+const AD_NETWORKS = ['vk', 'yandex'];
+const AD_EVENTS = ['requested', 'shown', 'no_fill', 'unconfirmed', 'rewarded'];
 const BOT_UA = /bot|crawl|spider|slurp|headless|preview|lighthouse|curl|wget|python|java\/|go-http/i;
 
 export function createStats({ db, now = Date.now, tz = 'Europe/Moscow' }) {
@@ -57,6 +60,26 @@ export function createStats({ db, now = Date.now, tz = 'Europe/Moscow' }) {
                               WHERE g.author_id = ? AND a.game_id = ? AND a.day BETWEEN ? AND ?`),
     addAd: Object.fromEntries(AD_KINDS.map((k) => [k, db.prepare(
       `INSERT INTO ad_daily (game_id, day, ${k}) VALUES (?, ?, 1) ON CONFLICT (game_id, day) DO UPDATE SET ${k} = ${k} + 1`)])),
+    adSlice: db.prepare('SELECT stat_id FROM game_ad_slices WHERE game_id = ? AND stat_id <= 1000000000'),
+    addAdActivity: db.prepare(`INSERT INTO game_ad_activity (day, game_id, provider, format, event, count)
+      VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT (day, game_id, provider, format, event) DO UPDATE SET count = count + 1`),
+    adActivity: db.prepare(`WITH activity AS (
+      SELECT game_id, provider, format,
+        SUM(CASE WHEN event = 'requested' THEN count ELSE 0 END) AS requests,
+        SUM(CASE WHEN event = 'shown' THEN count ELSE 0 END) AS shown,
+        SUM(CASE WHEN event = 'no_fill' THEN count ELSE 0 END) AS no_fill,
+        SUM(CASE WHEN event = 'unconfirmed' THEN count ELSE 0 END) AS unconfirmed,
+        SUM(CASE WHEN event = 'rewarded' THEN count ELSE 0 END) AS rewards
+      FROM game_ad_activity WHERE day >= ? AND day < ? GROUP BY game_id, provider, format
+    )
+    SELECT g.id, g.title, COALESCE(NULLIF(d.studio, ''), u.name) AS author, g.site_game, s.stat_id,
+      a.provider, a.format, a.requests, a.shown, a.no_fill, a.unconfirmed, a.rewards
+    FROM games g JOIN users u ON u.id = g.author_id
+    LEFT JOIN developer_applications d ON d.user_id = u.id
+    LEFT JOIN game_ad_slices s ON s.game_id = g.id AND s.stat_id <= 1000000000
+    LEFT JOIN activity a ON a.game_id = g.id
+    WHERE g.status = 'approved' OR a.game_id IS NOT NULL
+    ORDER BY g.title COLLATE NOCASE, g.id, a.provider, a.format`),
     authorAdsDaily: db.prepare(`SELECT a.day, SUM(a.fullscreen) AS fullscreen, SUM(a.rewarded) AS rewarded,
                                   SUM(a.banner_rendered) AS banner_rendered, SUM(a.recommendation) AS recommendation
                                 FROM ad_daily a JOIN games g ON g.id = a.game_id
@@ -135,6 +158,29 @@ export function createStats({ db, now = Date.now, tz = 'Europe/Moscow' }) {
       adsPerIp.set(key, n + 1);
       q.addAd[kind].run(gameId, day);
       return true;
+    },
+
+    adSlice(gameId) {
+      return q.adSlice.get(gameId)?.stat_id ?? null;
+    },
+
+    recordAdActivity(gameId, provider, format, event, ip) {
+      if (!AD_NETWORKS.includes(provider) || !AD_FORMATS.includes(format) || !AD_EVENTS.includes(event)) return false;
+      if (event === 'rewarded' && format !== 'rewarded') return false;
+      const day = dayOf(now());
+      maintenance(day);
+      const key = `${ip}|${gameId}|activity|${event}`;
+      const count = adsPerIp.get(key) || 0;
+      if (count >= MAX_ADS_PER_IP_GAME_DAY) return false;
+      q.addAdActivity.run(day, gameId, provider, format, event);
+      adsPerIp.set(key, count + 1);
+      return true;
+    },
+
+    adActivity(month = dayOf(now()).slice(0, 7)) {
+      const [year, number] = month.split('-').map(Number);
+      const next = number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, '0')}`;
+      return { month, tz, rows: q.adActivity.all(`${month}-01`, `${next}-01`) };
     },
 
     /** Закрытие игры: время сессии засчитывается один раз на открытие. */

@@ -125,6 +125,7 @@ test('сброс аватарки и платежи', async () => {
   assert.equal((await p('GET', '/api/me')).data.user.avatar, null);
 
   assert.equal((await mod('GET', '/api/admin/payments')).status, 403);
+  assert.equal((await mod('GET', '/api/admin/game-ad-activity')).status, 403);
   assert.deepEqual((await owner('GET', '/api/admin/payments')).data.orders, []);
 });
 
