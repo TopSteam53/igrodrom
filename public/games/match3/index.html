@@ -93,7 +93,6 @@ h2{font-size:26px;margin:0 0 6px}
 <div class="ov hidden" id="out"><div class="card">
   <h2>Ходы закончились</h2>
   <div class="goals" id="oGoals"></div>
-  <button class="btn gold hidden" id="coinMoves"></button>
   <button class="btn alt hidden" id="adMoves">+5 ходов за рекламу</button>
   <p class="note msg" id="oMsg"></p>
   <button class="btn alt" id="giveUp">Сдаться</button>
@@ -439,8 +438,7 @@ function outOfMoves(){
   if(mode==='classic')return endClassic();
   over=true;state='over';if(sdk)sdk.game.stop();
   $('oGoals').innerHTML=goalsHTML(true);paintGemIcons($('oGoals'));
-  $('coinMoves').classList.toggle('hidden',extraUsed||!onGamely());
-  $('coinMoves').innerHTML='+5 ходов '+priceHTML(MOVES_COST);$('oMsg').textContent='';
+  $('oMsg').textContent='';
   $('adMoves').classList.toggle('hidden',extraUsed||!sdk);
   show('out');
 }
@@ -522,10 +520,13 @@ $('rAgain').onclick=function(){
   if(sdk&&runs%3===0)sdk.ads.fullscreen().catch(function(){}).then(go);else go();
 };
 $('giveUp').onclick=fail;
-// Монетки Gamely: +5 ходов один раз за уровень, молотки — в меню. Трату подтверждает игрок в окне сайта.
-var MOVES_COST=10,HAMMERS_COST=10;
-$('coinMoves').onclick=function(){if(extraUsed||state!=='over')return;spendCoins(this,MOVES_COST,'+5 ходов в «Три в ряд»',null,function(t){$('oMsg').textContent=t}).then(function(ok){if(ok&&!extraUsed)extraMoves()})};
-$('adMoves').onclick=function(){var b=this;b.disabled=true;sdk.ads.rewarded().then(function(r){if(r.rewarded&&!extraUsed)extraMoves()}).finally(function(){b.disabled=false})};
+// Продолжение уровня за рекламу. Молотки можно купить в меню.
+var HAMMERS_COST=10;
+$('adMoves').onclick=async function(){
+  if(extraUsed||state!=='over')return;
+  var ok=await Gamely.watchReward(sdk,this,function(t){$('oMsg').textContent=t});
+  if(ok&&!extraUsed&&state==='over')extraMoves();
+};
 $('hammerBtn').onclick=function(){if(over||state!=='idle')return;if(save.hammers<=0){texts.push({x:N/2,y:N/2,s:'Молотков нет',k:0,big:true});return}hammerMode=!hammerMode;sel=-1;upd()};
 $('buyHammers').onclick=function(){spendCoins(this,HAMMERS_COST,'3 молотка в «Три в ряд»',null,function(t){$('mMsg').textContent=t}).then(function(ok){if(ok){save.hammers+=3;persist();openMenu();$('mMsg').textContent='Молотков: '+save.hammers}})};
 

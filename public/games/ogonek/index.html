@@ -160,7 +160,6 @@ h2{font-size:26px;margin:0 0 8px}
 <div class="scr hidden" id="over"><div class="card">
   <h2 id="oTitle">Огонёк погас</h2>
   <div class="stats" id="oStats"></div>
-  <button class="btn hidden" id="coinRevive"></button>
   <button class="btn alt hidden" id="adRevive">Разгореться снова за рекламу</button>
   <p class="note msg" id="oMsg"></p>
   <button class="btn" id="againBtn">Ещё ночь</button>
@@ -927,8 +926,6 @@ function die() {
   persist();
   $('oTitle').textContent = dawned ? 'Ночь пережита' : rec && sec > 30 ? 'Новый рекорд!' : 'Огонёк погас';
   $('oStats').innerHTML = statsHTML();
-  $('coinRevive').classList.toggle('hidden', revived || !onGamely());
-  $('coinRevive').innerHTML = `Разгореться снова ${priceHTML(REVIVE_COST)}`;
   $('oMsg').textContent = '';
   $('adRevive').classList.toggle('hidden', revived || !sdk);
   for (const id of ['inv', 'dashBtn', 'evt']) $(id).classList.add('hidden');
@@ -1406,14 +1403,12 @@ $('resumeBtn').onclick = () => togglePause(false);
 $('quitBtn').onclick = () => { state = 'play'; die(); };
 $('againBtn').onclick = async () => { if (sdk && runs % 2 === 0) await sdk.ads.fullscreen().catch(() => {}); newRun(); };
 $('menuBtn').onclick = openMenu;
-// Разгореться снова — один раз за ночь: за монетки Gamely или за рекламу.
-const REVIVE_COST = 10;
-$('coinRevive').onclick = async () => {
+// Возрождение за рекламу доступно один раз за ночь.
+$('adRevive').onclick = async (e) => {
   if (revived || state !== 'over') return;
-  const ok = await spendCoins($('coinRevive'), REVIVE_COST, 'Разгореться снова в «Огоньке»', null, (t) => { $('oMsg').textContent = t; });
+  const ok = await Gamely.watchReward(sdk, e.currentTarget, (t) => { $('oMsg').textContent = t; });
   if (ok && !revived && state === 'over') revive();
 };
-$('adRevive').onclick = async () => { $('adRevive').disabled = true; try { const r = await sdk.ads.rewarded(); if (r.rewarded && !revived && state === 'over') revive(); } finally { $('adRevive').disabled = false; } };
 $('dashBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); audio(); dash(); });
 
 addEventListener('keydown', (e) => {
