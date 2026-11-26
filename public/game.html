@@ -42,6 +42,15 @@
           <p class="splash-title" id="splashTitle"></p>
           <p class="splash-meta" id="splashMeta"></p>
           <button class="btn play-btn" id="play">Играть</button>
+          <script>
+            const playButton = document.getElementById('play');
+            let playRequested = false;
+            playButton.onclick = () => {
+              playRequested = true;
+              playButton.textContent = 'Загрузка игры…';
+              playButton.setAttribute('aria-busy', 'true');
+            };
+          </script>
         </div>
       </div>
     </div>
@@ -128,6 +137,8 @@ initHeader();
 let game, live;
 
 function notFound() {
+  $('game').classList.add('hidden');
+  $('loading').classList.remove('hidden');
   $('loading').innerHTML = `<h1 class="empty-title">Такой игры нет в каталоге</h1>
     <p>Возможно, её сняли с публикации или в ссылке опечатка.</p><a class="btn primary" href="index.html">Открыть каталог</a>`;
 }
@@ -146,6 +157,20 @@ async function load() {
   }
   render(cat.games);
   if (live) GameJam.onGame(game.id);
+  playButton.onclick = () => startGame();
+
+  const qs = new URLSearchParams(location.search);
+  const directPlay = qs.get('play') === '1';
+  if (directPlay) {
+    qs.delete('play');
+    history.replaceState(null, '', location.pathname + (qs.toString() ? `?${qs}` : ''));
+  }
+  if (playRequested || directPlay) {
+    startGame();
+  } else if (qs.has('utm_source')) {
+    // При переходе из рекламы игру открываем сразу, запуск считаем по первому действию игрока.
+    requestAnimationFrame(() => startGame({ countOnTouch: true }));
+  }
 }
 
 function render(all) {
@@ -202,17 +227,6 @@ function render(all) {
     $('adBanner').classList.toggle('hidden', !placed);
     if (placed) countAd('banner');
   });
-  // «Играть» из подборки на главной: запускаем сразу, без второго нажатия.
-  const qs = new URLSearchParams(location.search);
-  if (qs.get('play') === '1') {
-    qs.delete('play');
-    history.replaceState(null, '', location.pathname + (qs.toString() ? `?${qs}` : ''));
-    $('play').click();
-  } else if (qs.has('utm_source')) {
-    // Пришёл по рекламе — игра открывается сразу, без заставки. Запуск засчитываем только после первого
-    // касания или клика в игре: случайный клик по рекламе не должен выглядеть как сыгравший игрок.
-    requestAnimationFrame(() => startGame({ countOnTouch: true })); // после раскладки страницы: рамка сразу нужного размера
-  }
   // Гостю — подсказка: прогресс сейчас живёт только в этом браузере.
   if (live) Igr.me().then((user) => {
     if (user) return;
@@ -269,8 +283,9 @@ function renderScore() {
 
 // ---------- игра ----------
 let session = null, waitInput = false;
-$('play').onclick = () => startGame();
 function startGame({ countOnTouch = false } = {}) {
+  const splash = $('splash');
+  if (!splash) return;
   if (matchMedia('(max-width:760px)').matches) document.documentElement.classList.add('game-playing');
   $('playerCaption').textContent = game.title;
   const frame = document.createElement('iframe');
@@ -293,7 +308,7 @@ function startGame({ countOnTouch = false } = {}) {
   frame.title = game.title;
   frame.setAttribute('sandbox', 'allow-scripts allow-pointer-lock');
   frame.setAttribute('allow', 'fullscreen; autoplay');
-  $('splash').replaceWith(frame);
+  splash.replaceWith(frame);
   IgrAds.start();
   if (!countOnTouch) { frame.focus(); if (live) startSession(); return; }
   // Засчитаем, когда SDK в игре сообщит о первом касании или клавише (game.input).
