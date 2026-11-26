@@ -192,7 +192,7 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
       is_last_page: offset > 0,
     } });
   };
-  const { base } = await start({ ADS_BANNER: 'yandex', ADS_YANDEX_BANNER: block, ADS_YANDEX_HOME_BANNER: home }, {
+  const { base, dir } = await start({ ADS_BANNER: 'yandex', ADS_YANDEX_BANNER: block, ADS_YANDEX_HOME_BANNER: home }, {
     now: () => Date.parse('2026-11-26T11:00:00+03:00'), adminEmails: ['owner@test.ru'], fetchImpl, yandexStatsToken: token,
   });
   const register = async (email, name) => {
@@ -201,13 +201,19 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
     return { cookie: response.headers.getSetCookie()[0].split(';')[0] };
   };
   const owner = await register('owner@test.ru', 'Владелец');
-  const dev = await register('dev@test.ru', 'Автор');
-  const { user } = await (await fetch(`${base}/api/me`, { headers: dev })).json();
-  await post(`${base}/api/developer/application`, { studio: 'Автор', about: 'Делаю браузерные игры.', contact: '@author' }, dev);
-  assert.equal((await post(`${base}/api/admin/developers/${user.id}`, { action: 'approve' }, owner)).status, 200);
-  const publish = async (title) => {
+  const developer = async (email, name) => {
+    const headers = await register(email, name);
+    const { user } = await (await fetch(`${base}/api/me`, { headers })).json();
+    assert.equal((await post(`${base}/api/developer/application`, { studio: name, about: 'Делаю браузерные игры.', contact: '@author' }, headers)).status, 201);
+    assert.equal((await post(`${base}/api/admin/developers/${user.id}`, { action: 'approve' }, owner)).status, 200);
+    return { headers, user };
+  };
+  const { headers: dev, user } = await developer('dev@test.ru', 'Автор');
+  const other = await developer('another@test.ru', 'Автор');
+  const withoutGames = await developer('starting@test.ru', 'Новая студия');
+  const publish = async (title, headers = dev) => {
     const url = `${base}/api/games?${new URLSearchParams({ title, genre: 'Аркады' })}`;
-    const response = await fetch(url, { method: 'POST', headers: { ...dev, 'content-type': 'text/html' }, body: '<html></html>' });
+    const response = await fetch(url, { method: 'POST', headers: { ...headers, 'content-type': 'text/html' }, body: '<html></html>' });
     assert.equal(response.status, 201);
     const { game } = await response.json();
     assert.equal((await post(`${base}/api/admin/games/${game.id}`, { action: 'approve' }, owner)).status, 200);
@@ -216,8 +222,11 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
   const games = (await (await fetch(`${base}/api/games`)).json()).games;
   const studio = games.find((game) => game.slug === 'ogonek');
   const sliceOf = async (game) => (await (await fetch(`${base}/api/games/${game.id}`)).json()).game.ad_stat_id;
-  const first = await sliceOf(await publish('Первая игра'));
+  const firstGame = await publish('Первая игра');
+  const first = await sliceOf(firstGame);
   const second = await sliceOf(await publish('Вторая игра'));
+  const third = await sliceOf(await publish('Игра без данных'));
+  await publish('Игра одноимённого автора', other.headers);
   const point = (statId, revenue, blockId = block) => ({
     dimensions: { tag_id: String(statId), complex_block_id: blockId },
     measures: [{ partner_wo_nds: revenue, shows: 30 }],
@@ -229,6 +238,10 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
   assert.equal((await fetch(endpoint)).status, 401);
   assert.equal((await fetch(endpoint, { headers: dev })).status, 403);
   assert.equal((await post(endpoint + '/import' + october, {}, dev)).status, 403);
+  const emptyMonth = await (await fetch(endpoint, { headers: owner })).json();
+  assert.equal(emptyMonth.report, null);
+  assert.equal(emptyMonth.developers.find((author) => author.id === user.id).games.length, 3);
+  assert.deepEqual(emptyMonth.developers.find((author) => author.id === withoutGames.user.id).games, []);
   const current = await (await post(endpoint + '/import', {}, owner)).json();
   assert.equal(current.canClose, false);
   assert.equal(current.report.through, '2026-11-26');
@@ -242,6 +255,13 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
     [7411, 2108, 4903, 400],
   );
   assert.deepEqual(loaded.report.authors, [{ id: user.id, name: 'Автор', due: 2108, paidOn: null }]);
+  const card = (data, id = user.id) => data.developers.find((author) => author.id === id);
+  const breakdown = card(loaded);
+  assert.deepEqual([breakdown.revenue, breakdown.due, breakdown.paid, breakdown.remaining], [3011, 2108, 0, 2108]);
+  assert.deepEqual(breakdown.games.map((game) => [game.statId, game.shows, game.revenue, game.due]),
+    [[first, 30, 2011, 1408], [second, 30, 1000, 700], [third, null, null, null]]);
+  assert.equal(card(loaded, other.user.id).revenue, null);
+  assert.deepEqual(card(loaded, other.user.id).games.map((game) => game.title), ['Игра одноимённого автора']);
 
   treeError = true;
   assert.equal((await post(endpoint + '/import' + october, {}, owner)).status, 502);
@@ -259,8 +279,28 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
   assert.equal((await post(endpoint + '/import' + october, {}, owner)).status, 409);
   assert.equal((await post(endpoint + '/paid' + october, { authorId: user.id, paidOn: '2026-11-30' }, owner)).status, 400);
   const paid = (paidOn) => post(endpoint + '/paid' + october, { authorId: user.id, paidOn }, owner).then((result) => result.json());
-  assert.equal((await paid('2026-11-25')).report.authors[0].paidOn, '2026-11-25');
+  const transferred = await paid('2026-11-25');
+  assert.equal(transferred.report.authors[0].paidOn, '2026-11-25');
+  assert.deepEqual([card(transferred).paid, card(transferred).remaining], [2108, 0]);
   assert.equal((await paid('2026-11-26')).report.authors[0].paidOn, '2026-11-25');
+
+  assert.equal((await fetch(`${base}/api/games/${firstGame.id}`, { method: 'DELETE', headers: dev })).status, 200);
+  const afterRemoval = await (await fetch(endpoint + october, { headers: owner })).json();
+  assert.equal(card(afterRemoval).games[0].statId, first, 'игра из закрытого отчёта остаётся в карточке');
+  assert.equal(card(afterRemoval).revenue, 3011);
+
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(path.join(dir, 'igrodrom.db'));
+  try {
+    const month = '2026-10';
+    const stored = JSON.parse(db.prepare('SELECT snapshot FROM game_ad_settlements WHERE month = ?').get(month).snapshot);
+    for (const game of stored.games) delete game.authorId;
+    db.prepare('UPDATE game_ad_settlements SET snapshot = ? WHERE month = ?').run(JSON.stringify(stored), month);
+    const legacy = card(await (await fetch(endpoint + october, { headers: owner })).json());
+    assert.deepEqual([legacy.revenue, legacy.due, legacy.paid, legacy.incomplete], [null, 2108, 2108, true]);
+  } finally {
+    db.close();
+  }
 });
 
 // ---------- площадка и игра: пауза на время рекламы ----------

@@ -23,10 +23,13 @@ export function createGameAdSettlement({
     );
   `);
   const q = {
-    games: db.prepare(`SELECT s.stat_id, g.id, g.title, g.author_id, g.site_game, g.external_author, u.email,
+    games: db.prepare(`SELECT s.stat_id, g.id, g.title, g.status, g.author_id, g.site_game, g.external_author, u.email,
       COALESCE(NULLIF(d.studio, ''), u.name) AS author FROM game_ad_slices s
       JOIN games g ON g.id = s.game_id JOIN users u ON u.id = g.author_id
       LEFT JOIN developer_applications d ON d.user_id = g.author_id`),
+    developers: db.prepare(`SELECT u.id, COALESCE(NULLIF(d.studio, ''),u.name) AS name
+      FROM users u LEFT JOIN developer_applications d ON d.user_id = u.id
+      WHERE u.email <> ? AND (d.status = 'approved' OR EXISTS (SELECT 1 FROM games g WHERE g.author_id = u.id))`),
     get: db.prepare('SELECT * FROM game_ad_settlements WHERE month = ?'),
     import: db.prepare(`INSERT INTO game_ad_settlements (month, revision, updated_at, snapshot) VALUES (?, 1, ?, ?)
       ON CONFLICT(month) DO UPDATE SET revision = revision + 1, updated_at = excluded.updated_at, snapshot = excluded.snapshot
@@ -47,6 +50,47 @@ export function createGameAdSettlement({
     return { month, today };
   }
 
+  function developerBreakdown(snapshot, payments) {
+    const developers = new Map(q.developers.all(studioEmail).map((author) => [
+      author.id, { ...author, due: 0, games: new Map() },
+    ]));
+    for (const author of snapshot?.authors || []) {
+      const developer = developers.get(author.id) || { id: author.id, name: author.name, games: new Map() };
+      developer.due = author.due;
+      developers.set(author.id, developer);
+    }
+    for (const game of q.games.all()) {
+      developers.get(game.author_id)?.games.set(game.stat_id, {
+        statId: game.stat_id, title: game.title, status: game.status, siteGame: !!game.site_game,
+        shows: null, revenue: null, due: null,
+      });
+    }
+    for (const game of snapshot?.games || []) {
+      // В старых отчётах хранится имя без ID. Сумму автора сохраняем, игры по имени не привязываем.
+      if (!game.authorId) continue;
+      const developer = developers.get(game.authorId) || { id: game.authorId, name: game.author, due: 0, games: new Map() };
+      developer.games.set(game.statId, {
+        ...developer.games.get(game.statId),
+        statId: game.statId, title: game.title, siteGame: !!game.siteGame,
+        shows: game.shows, revenue: game.revenue, due: game.due,
+      });
+      developers.set(developer.id, developer);
+    }
+    return [...developers.values()].map(({ games, id, name, due }) => {
+      const payment = payments.get(id);
+      const rows = [...games.values()].sort((a, b) =>
+        (b.revenue ?? -1) - (a.revenue ?? -1) || a.title.localeCompare(b.title, 'ru'));
+      const attributed = rows.filter((game) => game.revenue !== null);
+      const paid = payment?.amount ?? 0;
+      return {
+        id, name, due, paid, remaining: Math.max(0, due - paid), paidOn: payment?.paid_on ?? null,
+        revenue: attributed.length ? attributed.reduce((sum, game) => sum + game.revenue, 0) : null,
+        incomplete: attributed.reduce((sum, game) => sum + game.due, 0) < due,
+        games: rows,
+      };
+    }).sort((a, b) => b.due - a.due || a.name.localeCompare(b.name, 'ru') || a.id - b.id);
+  }
+
   function summary(month, today) {
     const row = q.get.get(month);
     const snapshot = row ? JSON.parse(row.snapshot) : null;
@@ -55,6 +99,7 @@ export function createGameAdSettlement({
       month, today, configured: rsya.configured, authorPercent: snapshot?.authorPercent ?? AUTHOR_PERCENT,
       revision: row?.revision ?? null, updatedAt: row?.updated_at ?? null, closedAt: row?.closed_at ?? null,
       canClose: !!row && !row.closed_at && month < today.slice(0, 7) && snapshot.complete,
+      developers: developerBreakdown(snapshot, payments),
       report: snapshot && { ...snapshot, authors: snapshot.authors.map((author) => ({ ...author, paidOn: payments.get(author.id)?.paid_on ?? null })) },
     };
   }
@@ -100,7 +145,11 @@ export function createGameAdSettlement({
       }
 
       const due = studioGame ? 0 : Math.round(row.revenue * AUTHOR_PERCENT / 100);
-      report.games.push({ statId: row.statId, title: game.title, author: studioGame ? 'Gamely' : game.author, shows: row.shows, revenue: row.revenue, due });
+      report.games.push({
+        statId: row.statId, title: game.title, author: studioGame ? 'Gamely' : game.author,
+        authorId: game.email !== studioEmail ? game.author_id : null, siteGame: !!studioGame,
+        shows: row.shows, revenue: row.revenue, due,
+      });
       report.due += due;
       report.gamely += row.revenue - due;
       if (!studioGame && due) {
