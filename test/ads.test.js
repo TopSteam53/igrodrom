@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
 import { adsFromEnv, siteFromEnv } from '../server/config.js';
+import { createStats } from '../server/stats.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const servers = [];
@@ -80,6 +81,33 @@ test('показы рекламы попадают в статистику ав�
   const row = db.prepare('SELECT fullscreen, rewarded, banner FROM ad_daily WHERE game_id = ?').get(g.id);
   db.close();
   assert.deepEqual({ ...row }, { fullscreen: 2, rewarded: 1, banner: 1 });
+});
+
+test('рекламные баннеры, рекомендации и старый учёт разделены в статистике автора', async () => {
+  const { base, dir } = await start({ ADS_BANNER: 'vk' });
+  const [game] = (await (await fetch(`${base}/api/games`)).json()).games;
+  const url = `${base}/api/games/${game.id}/ad`;
+  for (const kind of ['banner', 'banner', 'banner_rendered', 'recommendation']) {
+    assert.equal((await (await post(url, { kind })).json()).counted, true);
+  }
+  assert.equal((await (await post(url, { kind: 'fullscreen' })).json()).counted, false);
+
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(path.join(dir, 'igrodrom.db'));
+  try {
+    const stats = createStats({ db });
+    for (const id of [game.id, null]) {
+      const { daily, totals } = stats.authorStats(game.author_id, 7, id);
+      assert.equal(daily.at(-1).banners, 1);
+      assert.equal(daily.at(-1).recommendations, 1);
+      assert.equal(totals.banners, 1);
+      assert.equal(totals.recommendations, 1);
+      assert.equal(totals.ads, 0);
+    }
+    assert.equal(db.prepare('SELECT banner FROM ad_daily WHERE game_id = ?').get(game.id).banner, 2);
+  } finally {
+    db.close();
+  }
 });
 
 // ---------- площадка и игра: пауза на время рекламы ----------

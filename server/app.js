@@ -1181,14 +1181,15 @@ export function createApp({
     send(res, 200, { counted }, setCookie ? { 'Set-Cookie': setCookie } : {});
   }
 
-  // Показ рекламы: страница игры сообщает после показа. Считаем только при включённой сети.
+  // Страница игры сообщает об отрисовке рекламы или рекомендации каталога.
   async function adShown(req, res, id) {
     const { kind } = await readJson(req);
     const game = q.game.get(id);
     if (!game || game.status !== 'approved') throw new HttpError(404, 'Игра не найдена');
-    const counted = ads.provider !== 'none' || ads.banner !== 'none'
-      ? !stats.isBot(req.headers['user-agent']) && stats.recordAd(id, String(kind), clientIp(req))
-      : false;
+    let enabled = ads.provider !== 'none';
+    if (kind === 'banner' || kind === 'banner_rendered') enabled = ads.banner !== 'none';
+    if (kind === 'recommendation') enabled = ads.banner === 'vk';
+    const counted = enabled && !stats.isBot(req.headers['user-agent']) && stats.recordAd(id, kind, clientIp(req));
     send(res, 200, { counted });
   }
 

@@ -11,6 +11,7 @@
 (function () {
   const NONE = { provider: 'none', banner: 'none', fullscreenInterval: 60, firstDelay: 30 };
   const SAFETY_MS = 90 * 1000; // если сеть не сообщила о закрытии, через это время игра продолжится
+  const BANNER_WAIT_MS = 20 * 1000;
 
   let config = NONE;
   const ready = fetch('/api/config')
@@ -49,11 +50,11 @@
     return loaded[src];
   }
   // Обещание, которое гарантированно завершится: сеть может не вызвать ни один колбэк.
-  function settle(run) {
+  function settle(run, timeoutMs = SAFETY_MS) {
     return new Promise((resolve) => {
       let done = false;
       const finish = (v) => { if (!done) { done = true; clearTimeout(t); resolve(v); } };
-      const t = setTimeout(() => finish(null), SAFETY_MS);
+      const t = setTimeout(() => finish(null), timeoutMs);
       try { run(finish); } catch { finish(null); }
     });
   }
@@ -97,13 +98,14 @@
     catalog ??= fetch('/api/games').then((r) => r.json()).then((d) => d.games || []).catch(() => []);
     const here = decodeURIComponent(location.pathname.split('/game/')[1] || '');
     const pool = (await catalog).filter((g) => g.cover && g.slug && g.slug !== here);
-    if (!pool.length) { el.classList.add('hidden'); return; }
+    if (!pool.length) return null;
     const g = pool[Math.floor(Math.random() * pool.length)];
     const href = `/game/${encodeURIComponent(g.slug)}`;
     el.innerHTML = `<a class="ad-house-strip" href="${href}">
       <img src="/play/${encodeURIComponent(g.id)}/${encodeURIComponent(g.cover)}" alt="" loading="lazy">
       <span class="ad-house-strip-tx"><small>Gamely советует</small><b>${esc(g.title)}</b>${g.short_description ? `<span>${esc(g.short_description)}</span>` : ''}</span>
       <span class="btn primary sm">Играть</span></a>`;
+    return 'recommendation';
   }
 
   // ---------- Рекламная сеть Яндекса ----------
@@ -134,14 +136,23 @@
         .catch(() => null);
       return rewarded;
     },
-    banner(el) {
+    async banner(el) {
       const blockId = (config.yandex || {}).banner;
-      if (!blockId) return false;
-      el.innerHTML = `<div id="yandex_rtb_${blockId}"></div>`;
+      if (!blockId) return null;
+      const renderTo = `yandex_rtb_${blockId}`;
+      el.innerHTML = `<div id="${renderTo}"></div>`;
+      const container = el.firstElementChild;
       window.yaContextCb = window.yaContextCb || [];
-      loadScript('https://yandex.ru/ads/system/context.js').then(() => window.yaContextCb.push(() =>
-        window.Ya.Context.AdvManager.render({ blockId, renderTo: `yandex_rtb_${blockId}` }))).catch(() => {});
-      return true;
+      await loadScript('https://yandex.ru/ads/system/context.js', {}, BANNER_WAIT_MS);
+      return settle((finish) => window.yaContextCb.push(() => {
+        if (!container.isConnected || el.classList.contains('hidden')) return finish(null);
+        window.Ya.Context.AdvManager.render({
+          blockId,
+          renderTo,
+          onError: (data) => { if (data?.type === 'error') finish(null); },
+          onRender: (data) => finish(['direct', 'rtb'].includes(data?.product) ? 'banner' : null),
+        });
+      }), BANNER_WAIT_MS);
     },
   };
 
@@ -270,29 +281,38 @@
       await note.nothing();
       return false;
     },
-    banner(el) {
+    async banner(el) {
       const { bannerClient, bannerSlot } = config.vk || {};
-      if (!bannerClient || !bannerSlot) return false;
+      if (!bannerClient || !bannerSlot) return null;
       el.innerHTML = `<ins class="mrg-tag" style="display:inline-block;width:100%;max-width:728px;height:90px"
         data-ad-client="${bannerClient}" data-ad-slot="${bannerSlot}"></ins>`;
       const ins = el.firstElementChild;
       const request = { element: ins };
-      // Заполняемость у нового сайта низкая: если VK за 20 с ничего не поставил — свой баннер вместо пустоты.
-      // Ответ VK на запрос баннера бывает и через 15 с, поэтому раньше не сдаёмся.
-      const filled = () => [...ins.querySelectorAll('iframe, img')].some((x) => x.offsetHeight > 20);
-      const fallback = () => {
-        removeQueuedVkAd(request);
-        houseBanner(el);
-      };
-      let tries = 0;
-      const wait = setInterval(() => {
-        if (!ins.isConnected) { clearInterval(wait); removeQueuedVkAd(request); return; }
-        if (filled()) return clearInterval(wait);
-        if (++tries >= 20) { clearInterval(wait); fallback(); }
-      }, 1000);
-      loadVk().catch(() => { clearInterval(wait); if (ins.isConnected) fallback(); });
-      (window.MRGtag = window.MRGtag || []).push(request);
-      return true;
+      const loadedFrames = new WeakSet();
+      ins.addEventListener('load', (event) => {
+        if (event.target.localName === 'iframe') loadedFrames.add(event.target);
+      }, true);
+      // Дисплейный тег VK не сообщает о показе. Проверяем загруженный креатив внутри его контейнера.
+      const filled = () => [...ins.querySelectorAll('iframe, img')].some((node) => {
+        if (node.offsetHeight <= 20) return false;
+        if (node.localName === 'img') return node.complete && node.naturalWidth > 0;
+        if (loadedFrames.has(node) && (node.srcdoc.trim() || /^https?:\/\//i.test(node.src))) return true;
+        return Boolean(node.contentDocument?.body?.querySelector('img, video, canvas, a[href], iframe[src]'));
+      });
+      let timer;
+      const shown = await settle((finish) => {
+        timer = setInterval(() => {
+          if (!ins.isConnected) finish(null);
+          else if (filled()) finish('banner');
+        }, 250);
+        loadVk().catch(() => finish(null));
+        (window.MRGtag = window.MRGtag || []).push(request);
+      }, BANNER_WAIT_MS);
+      clearInterval(timer);
+      removeQueuedVkAd(request);
+      if (shown || !ins.isConnected) return shown;
+      ins.remove();
+      return houseBanner(el);
     },
   };
 
@@ -329,13 +349,26 @@
       }));
       return rewarded;
     },
-    banner(el) {
+    async banner(el) {
       const g = config.google || {};
-      if (!g.client || !g.bannerSlot) return false;
+      if (!g.client || !g.bannerSlot) return null;
       el.innerHTML = `<ins class="adsbygoogle" style="display:block" data-ad-client="${g.client}" data-ad-slot="${g.bannerSlot}"
         data-ad-format="horizontal" data-full-width-responsive="true"></ins>`;
-      googleReady()?.then(() => window.adsbygoogle.push({})).catch(() => {});
-      return true;
+      const ins = el.firstElementChild;
+      let observer;
+      const shown = await settle((finish) => {
+        observer = new MutationObserver(() => {
+          const status = ins.dataset.adStatus;
+          if (status === 'filled') finish('banner');
+          else if (status === 'unfilled' || status === 'unfill-optimized') finish(null);
+        });
+        observer.observe(ins, { attributes: true, attributeFilter: ['data-ad-status'] });
+        googleReady().then(() => {
+          if (ins.isConnected && !el.classList.contains('hidden')) window.adsbygoogle.push({});
+        }).catch(() => finish(null));
+      }, BANNER_WAIT_MS);
+      observer?.disconnect();
+      return shown;
     },
   };
 
@@ -343,7 +376,7 @@
     test: {
       fullscreen: () => testOverlay({ rewarded: false }).then(() => true),
       rewarded: () => testOverlay({ rewarded: true }),
-      banner(el) { el.innerHTML = '<div class="ad-test-banner">Реклама, тестовый баннер 728×90</div>'; return true; },
+      banner(el) { el.innerHTML = '<div class="ad-test-banner">Реклама, тестовый баннер 728×90</div>'; return 'test'; },
     },
     yandex, vk, google,
   };
@@ -409,12 +442,18 @@
      */
     testShow({ rewarded = false } = {}) { return testOverlay({ rewarded }); },
 
-    /** Баннер под игрой. Возвращает true, если блок поставлен. */
+    /** Баннер под игрой. Результат сообщает, что появилось в блоке после запроса. */
     async banner(el) {
       await ready;
       const p = PROVIDERS[config.banner];
-      if (Date.now() < noAdsUntil) return false;
-      return !!(p && p.banner && p.banner(el));
+      if (Date.now() < noAdsUntil || !p?.banner) return null;
+      el.classList.remove('hidden');
+      let result = null;
+      try { result = await p.banner(el); } catch {}
+      if (!result) el.replaceChildren();
+      el.classList.toggle('hidden', !result);
+      el.setAttribute('aria-label', result === 'recommendation' ? 'Рекомендация игры' : 'Реклама');
+      return result;
     },
   };
 })();

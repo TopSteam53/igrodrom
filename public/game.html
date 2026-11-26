@@ -223,9 +223,9 @@ function render(all) {
   (live ? Igr.me() : Promise.resolve(null)).then((u) => {
     if (u) IgrAds.setNoAds(u.noAdsUntil);
     return IgrAds.banner($('adBanner'));
-  }).then((placed) => {
-    $('adBanner').classList.toggle('hidden', !placed);
-    if (placed) countAd('banner');
+  }).then((result) => {
+    if (result === 'banner') countAd('banner_rendered');
+    if (result === 'recommendation') countAd('recommendation');
   });
   // Гостю — подсказка: прогресс сейчас живёт только в этом браузере.
   if (live) Igr.me().then((user) => {

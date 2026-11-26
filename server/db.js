@@ -196,6 +196,10 @@ export function openDb(file) {
   addUserColumn('role_since', 'INTEGER');
   addUserColumn('email_verified_at', 'INTEGER'); // NULL — почта не подтверждена
   addUserColumn('coins', 'INTEGER NOT NULL DEFAULT 0');
+  // Старый счётчик banner содержит и запросы, по которым объявления не было.
+  const addAdColumn = addColumnTo('ad_daily');
+  addAdColumn('banner_rendered', 'INTEGER NOT NULL DEFAULT 0');
+  addAdColumn('recommendation', 'INTEGER NOT NULL DEFAULT 0');
   const addColumn = addColumnTo('games');
   addColumn('file_count', 'INTEGER NOT NULL DEFAULT 1');
   addColumn('description', "TEXT NOT NULL DEFAULT ''");

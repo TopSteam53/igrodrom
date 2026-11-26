@@ -9,7 +9,7 @@ const MAX_SESSION_SEC = 2 * 3600;
 const END_GRACE_MS = MAX_SESSION_SEC * 1000 + 10 * 60 * 1000;
 const MAX_PLAYS_PER_IP_GAME_DAY = 30;
 const MAX_ADS_PER_IP_GAME_DAY = 300; // защита от накрутки показов одним браузером
-export const AD_KINDS = ['fullscreen', 'rewarded', 'banner'];
+export const AD_KINDS = ['fullscreen', 'rewarded', 'banner', 'banner_rendered', 'recommendation'];
 const BOT_UA = /bot|crawl|spider|slurp|headless|preview|lighthouse|curl|wget|python|java\/|go-http/i;
 
 export function createStats({ db, now = Date.now, tz = 'Europe/Moscow' }) {
@@ -52,11 +52,13 @@ export function createStats({ db, now = Date.now, tz = 'Europe/Moscow' }) {
       FROM games g WHERE g.author_id = ?`),
     gameDaily: db.prepare(`SELECT d.day, d.plays, d.uniques, d.seconds FROM play_daily d JOIN games g ON g.id = d.game_id
                            WHERE g.author_id = ? AND d.game_id = ? AND d.day BETWEEN ? AND ?`),
-    gameAdsDaily: db.prepare(`SELECT a.day, a.fullscreen, a.rewarded, a.banner FROM ad_daily a JOIN games g ON g.id = a.game_id
+    gameAdsDaily: db.prepare(`SELECT a.day, a.fullscreen, a.rewarded, a.banner_rendered, a.recommendation
+                              FROM ad_daily a JOIN games g ON g.id = a.game_id
                               WHERE g.author_id = ? AND a.game_id = ? AND a.day BETWEEN ? AND ?`),
     addAd: Object.fromEntries(AD_KINDS.map((k) => [k, db.prepare(
       `INSERT INTO ad_daily (game_id, day, ${k}) VALUES (?, ?, 1) ON CONFLICT (game_id, day) DO UPDATE SET ${k} = ${k} + 1`)])),
-    authorAdsDaily: db.prepare(`SELECT a.day, SUM(a.fullscreen) AS fullscreen, SUM(a.rewarded) AS rewarded, SUM(a.banner) AS banner
+    authorAdsDaily: db.prepare(`SELECT a.day, SUM(a.fullscreen) AS fullscreen, SUM(a.rewarded) AS rewarded,
+                                  SUM(a.banner_rendered) AS banner_rendered, SUM(a.recommendation) AS recommendation
                                 FROM ad_daily a JOIN games g ON g.id = a.game_id
                                 WHERE g.author_id = ? AND a.day BETWEEN ? AND ? GROUP BY a.day`),
     authorAdsGames: db.prepare(`SELECT a.game_id, SUM(a.fullscreen + a.rewarded) AS ads
@@ -127,7 +129,7 @@ export function createStats({ db, now = Date.now, tz = 'Europe/Moscow' }) {
       if (!AD_KINDS.includes(kind)) return false;
       const day = dayOf(now());
       maintenance(day);
-      const key = `${ip}|${gameId}`;
+      const key = `${ip}|${gameId}|${kind === 'recommendation' ? 'recommendation' : 'ads'}`;
       const n = adsPerIp.get(key) || 0;
       if (n >= MAX_ADS_PER_IP_GAME_DAY) return false;
       adsPerIp.set(key, n + 1);
@@ -173,7 +175,8 @@ export function createStats({ db, now = Date.now, tz = 'Europe/Moscow' }) {
         const a = adsByDay.get(day);
         daily.push({
           day, plays: r?.plays ?? 0, uniques: r?.uniques ?? 0, seconds: r?.seconds ?? 0,
-          ads: (a?.fullscreen ?? 0) + (a?.rewarded ?? 0), banners: a?.banner ?? 0,
+          ads: (a?.fullscreen ?? 0) + (a?.rewarded ?? 0), banners: a?.banner_rendered ?? 0,
+          recommendations: a?.recommendation ?? 0,
         });
       }
       const adsByGame = new Map(q.authorAdsGames.all(authorId, from, to).map((r) => [r.game_id, r.ads]));
@@ -191,7 +194,8 @@ export function createStats({ db, now = Date.now, tz = 'Europe/Moscow' }) {
       });
       const totals = daily.reduce((s, d) => ({
         plays: s.plays + d.plays, uniques: s.uniques + d.uniques, seconds: s.seconds + d.seconds, ads: s.ads + d.ads,
-      }), { plays: 0, uniques: 0, seconds: 0, ads: 0 });
+        banners: s.banners + d.banners, recommendations: s.recommendations + d.recommendations,
+      }), { plays: 0, uniques: 0, seconds: 0, ads: 0, banners: 0, recommendations: 0 });
       // Уникальные, новые и вернувшиеся — по выбранной игре или сумма по играм (один человек в двух играх — двое).
       for (const k of ['players', 'fresh', 'returning', 'saves', 'likes', 'dislikes', 'reviews', 'ranked', 'thanks', 'thanks_coins']) {
         totals[k] = games.filter((g) => !gameId || g.id === gameId).reduce((n, g) => n + g[k], 0);

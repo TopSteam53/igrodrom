@@ -53,7 +53,9 @@
       <div class="kpi"><span>Всего в игре</span><b id="kTime">—</b></div>
       <div class="kpi"><span>С сохранением</span><b id="kSaves">—</b><small class="mut">за всё время</small></div>
       <div class="kpi"><span>Оценки</span><b id="kRating">—</b><small class="mut" id="kRatingNote"></small></div>
-      <div class="kpi"><span>Показы рекламы</span><b id="kAds">—</b></div>
+      <div class="kpi"><span>Полноэкранная реклама</span><b id="kAds">—</b></div>
+      <div class="kpi"><span>Рекламные баннеры</span><b id="kBanners">—</b><small class="mut">с момента обновления счётчика</small></div>
+      <div class="kpi"><span>Рекомендации игр</span><b id="kRecommendations">—</b><small class="mut">вместо баннера под игрой</small></div>
     </div>
     <div class="panel chart-panel">
       <div class="chart-title">Запуски по дням</div>
@@ -501,6 +503,8 @@ async function loadStats() {
   $('kRating').textContent = ratingText(totals);
   $('kRatingNote').textContent = totals.likes + totals.dislikes ? `${num(totals.likes + totals.dislikes)} оценок, отзывов: ${num(totals.reviews)}` : 'пока нет';
   $('kAds').textContent = num(totals.ads || 0);
+  $('kBanners').textContent = num(totals.banners || 0);
+  $('kRecommendations').textContent = num(totals.recommendations || 0);
   $('gameTable').innerHTML = `<thead><tr><th>Игра</th><th class="n">Игроки</th><th class="n">Новые</th><th class="n">Вернулись</th>
     <th class="n">Запуски</th><th class="n">Ср. время</th><th class="n">Сохранения</th><th class="n">Оценки</th><th class="n">Отзывы</th>
     <th class="n">В рекордах</th><th class="n">Благодарности</th><th class="n">Реклама</th><th class="n">Всего запусков</th></tr></thead><tbody>` +
