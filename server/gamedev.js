@@ -106,16 +106,17 @@ export function createGameDev({
     setShots: db.prepare('UPDATE games SET screenshots = ?, updated_at = ? WHERE id = ?'),
     update: db.prepare(`UPDATE games SET title = ?, genre = ?, age = ?, description = ?, how_to_play = ?, short_description = ?,
                           tags = ?, languages = ?, orientation = ?, platforms = ?, controls = ?, support = ?, version = ?,
-                          changelog = ?, updated_at = ? WHERE id = ?`),
+                          changelog = ?, site_metadata_from_cabinet = site_game, updated_at = ? WHERE id = ?`),
     setNext: db.prepare(`UPDATE games SET next_status = ?, next_reason = ?, next_size = ?, next_file_count = ?, next_at = ?
                           WHERE id = ?`),
-    replaceBuild: db.prepare('UPDATE games SET size = ?, file_count = ?, cover = ?, icon = ?, updated_at = ? WHERE id = ?'),
+    replaceBuild: db.prepare(`UPDATE games SET size = ?, file_count = ?, cover = ?, icon = ?,
+                              site_build_from_cabinet = site_game, updated_at = ? WHERE id = ?`),
     application: db.prepare('SELECT * FROM developer_applications WHERE user_id = ?'),
     updateProfile: db.prepare(`UPDATE developer_applications SET studio = ?, about = ?, website = ?, public_contact = ?, updated_at = ?
                                 WHERE user_id = ?`),
     devUser: db.prepare('SELECT id, name, avatar, frame FROM users WHERE id = ?'),
     devGames: db.prepare(`SELECT id, title, genre, age, cover, icon, short_description, description, created_at FROM games
-                          WHERE author_id = ? AND status = 'approved' ORDER BY created_at DESC`),
+                          WHERE author_id = ? AND status = 'approved' AND site_game = 0 ORDER BY created_at DESC`),
   };
 
   function ownGame(req, id) {

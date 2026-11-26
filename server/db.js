@@ -204,6 +204,9 @@ export function openDb(file) {
   addColumn('file_count', 'INTEGER NOT NULL DEFAULT 1');
   addColumn('description', "TEXT NOT NULL DEFAULT ''");
   addColumn('external_author', "TEXT NOT NULL DEFAULT ''");
+  addColumn('site_game', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('site_metadata_from_cabinet', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('site_build_from_cabinet', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('how_to_play', "TEXT NOT NULL DEFAULT ''");
   addColumn('age', "TEXT NOT NULL DEFAULT '0+'");
   addColumn('cover', 'TEXT'); // имя файла обложки внутри папки игры (16:9)

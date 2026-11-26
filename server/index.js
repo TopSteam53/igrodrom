@@ -35,6 +35,7 @@ const server = createApp({
   previewSecret: loadPreviewSecret(),
   statsTz: process.env.STATS_TZ || 'Europe/Moscow',
   seedDemoGames: process.env.SEED_DEMO_GAMES !== '0',
+  officialGamesOwnerId: process.env.OFFICIAL_GAMES_OWNER_ID,
   gamejamEnabled: process.env.GAMEJAM_ENABLED === '1',
   ads: adsFromEnv(process.env),
   site: siteFromEnv(process.env),

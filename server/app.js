@@ -41,7 +41,8 @@ const RATING_SQL = `(SELECT COUNT(*) FROM game_votes v WHERE v.game_id = g.id AN
                     (SELECT COUNT(*) FROM game_votes v WHERE v.game_id = g.id AND v.value = -1) AS dislikes,
                     (SELECT COALESCE(SUM(plays), 0) FROM play_daily d WHERE d.game_id = g.id) AS plays`;
 // Автор игры для игроков — название студии из заявки разработчика, у демо-игр — имя площадки.
-const AUTHOR_SQL = `CASE WHEN g.external_author != '' THEN g.external_author WHEN u.email = '${STUDIO_EMAIL}' THEN u.name ELSE COALESCE((SELECT a.studio FROM developer_applications a
+const DEMO_SQL = `(g.site_game = 1 OR u.email = '${STUDIO_EMAIL}')`;
+const AUTHOR_SQL = `CASE WHEN g.external_author != '' THEN g.external_author WHEN ${DEMO_SQL} THEN '${STUDIO_NAME}' ELSE COALESCE((SELECT a.studio FROM developer_applications a
                       WHERE a.user_id = g.author_id AND a.status = 'approved'), u.name) END AS author`;
 // Лимиты как у Яндекс Игр: игра оттуда переносится тем же архивом.
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // архив целиком
@@ -106,7 +107,7 @@ class HttpError extends Error {
 
 export function createApp({
   dataDir, publicDir, adminEmails = [], secureCookies = false, previewSecret = randomBytes(32), trustProxy = false,
-  seedDemoGames = false, ads = adsFromEnv(), site = siteFromEnv(),
+  seedDemoGames = false, officialGamesOwnerId, ads = adsFromEnv(), site = siteFromEnv(),
   now = Date.now, statsTz = 'Europe/Moscow', gamejamEnabled = false,
   mailer = logMailer(() => {}), siteUrl = 'http://localhost:3000',
   // Защита регистрации (билет формы и лимит с одного адреса). На сайте её включает index.js,
@@ -192,13 +193,13 @@ export function createApp({
     purgeSessions: db.prepare('DELETE FROM sessions WHERE expires_at <= ?'),
     publicGames: db.prepare(`SELECT g.id, g.slug, g.title, g.genre, g.age, g.cover, g.icon, g.description, g.short_description, g.tags,
                                g.featured, g.author_id, ${AUTHOR_SQL}, g.created_at, ${RATING_SQL},
-                               u.email = '${STUDIO_EMAIL}' AS demo
+                               ${DEMO_SQL} AS demo
                              FROM games g JOIN users u ON u.id = g.author_id
                              WHERE g.status = 'approved' ORDER BY g.created_at DESC LIMIT 500`),
-    publicGame: db.prepare(`SELECT g.*, ${AUTHOR_SQL}, ${RATING_SQL}, u.email = '${STUDIO_EMAIL}' AS demo
+    publicGame: db.prepare(`SELECT g.*, ${AUTHOR_SQL}, ${RATING_SQL}, ${DEMO_SQL} AS demo
                             FROM games g JOIN users u ON u.id = g.author_id
                             WHERE g.id = ? AND g.status = 'approved'`),
-    gameBySlug: db.prepare(`SELECT g.*, ${AUTHOR_SQL}, ${RATING_SQL}, u.email = '${STUDIO_EMAIL}' AS demo
+    gameBySlug: db.prepare(`SELECT g.*, ${AUTHOR_SQL}, ${RATING_SQL}, ${DEMO_SQL} AS demo
                             FROM games g JOIN users u ON u.id = g.author_id
                             WHERE g.slug = ? AND g.status = 'approved'`),
     slugTaken: db.prepare('SELECT 1 FROM games WHERE slug = ?'),
@@ -313,6 +314,8 @@ export function createApp({
   const gamejam = gamejamEnabled ? createGameJam({
     db, now, send, readJson, HttpError, currentUser, isAdmin, requireUser, requireDeveloper, requireModerator, requireOwner, logAction,
   }) : null;
+  const officialOwner = getOfficialGamesOwner();
+  const transferred = new Set(officialOwner ? transferSiteGames(officialOwner).map((row) => row.id) : []);
   if (seedDemoGames) seedDemo();
   for (const g of q.unslugged.all()) assignSlug(g.id, g.title);
 
@@ -326,8 +329,24 @@ export function createApp({
   q.grandfatherAuthors.run(Date.now(), Date.now());
   db.prepare('UPDATE developer_applications SET studio = ? WHERE user_id = (SELECT id FROM users WHERE email = ?)').run(STUDIO_NAME, STUDIO_EMAIL);
 
-  // Демо-игры из public/games/<slug>/ (с meta.json) заводятся как обычные одобренные игры
-  // от имени «Gamely»: тогда у них работают счётчик, оценки и страница игры.
+  function getOfficialGamesOwner() {
+    if (officialGamesOwnerId == null || officialGamesOwnerId === '') return null;
+    const id = Number(officialGamesOwnerId);
+    const owner = Number.isSafeInteger(id) && id > 0 ? q.userById.get(id) : null;
+    if (!isAdmin(owner) || owner.email === STUDIO_EMAIL || owner.blocked_at) {
+      throw new Error('OFFICIAL_GAMES_OWNER_ID: нужен действующий аккаунт владельца сайта');
+    }
+    return owner;
+  }
+
+  function transferSiteGames(owner) {
+    return db.prepare(`UPDATE games SET author_id = ?, site_game = 1
+                       WHERE author_id = (SELECT id FROM users WHERE email = ?)
+                         AND status = 'approved' AND external_author IN ('', ?)
+                       RETURNING id`).all(owner.id, STUDIO_EMAIL, STUDIO_NAME);
+  }
+
+  // Официальные релизы попадают владельцу сайта, атрибутированные сторонние сборки — служебной студии.
   function seedDemo() {
     const root = path.join(publicDir, 'games');
     if (!fs.existsSync(root)) return;
@@ -339,29 +358,45 @@ export function createApp({
     }
     // Площадку переименовали: в уже заведённой базе автор демо-игр получает новое имя.
     if (studio.name !== STUDIO_NAME) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(STUDIO_NAME, studio.id);
+    const insertRelease = db.prepare(`INSERT INTO games
+      (id, author_id, site_game, title, genre, age, description, how_to_play, status, size, file_count, cover, icon, external_author, featured, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const updateBuild = db.prepare('UPDATE games SET cover = ?, icon = ?, size = ?, file_count = ? WHERE id = ?');
+    const updateCredit = db.prepare('UPDATE games SET external_author = ? WHERE id = ?');
     for (const { slug, src, meta } of demoGames(root)) {
       const id = sha256(`demo:${slug}`).slice(0, 16);
-      fs.cpSync(src, gameDir(id), { recursive: true, force: true });
+      const game = q.game.get(id);
+      const buildDir = gameDir(id);
+      if (transferred.has(id) && fs.existsSync(path.join(buildDir, 'index.html'))) continue;
+      const credit = String(meta.author || '').trim().slice(0, 100);
       const genre = CATEGORIES.includes(meta.category) ? meta.category : 'Прочее';
       const age = AGES.includes(meta.age) ? meta.age : '0+';
-      const cover = COVER_FILES.find((f) => fs.existsSync(path.join(src, f))) || null;
-      const icon = ICON_FILES.find((f) => fs.existsSync(path.join(src, f))) || null;
-      const files = fs.readdirSync(src, { recursive: true }).filter((f) => fs.statSync(path.join(src, f)).isFile());
-      const size = files.reduce((n, f) => n + fs.statSync(path.join(src, f)).size, 0);
-      const fresh = !q.game.get(id);
-      if (fresh) {
-        const t = Date.now();
-        q.insertGame.run(id, studio.id, meta.title || slug, genre, size, files.length, cover, icon, t, t);
-        q.setStatus.run('approved', null, t, id);
+      const title = String(meta.title || slug).slice(0, 60);
+      const description = String(meta.description || '').slice(0, 1500);
+      const howToPlay = String(meta.how_to_play || '').slice(0, 600);
+      const t = Date.now();
+      if (!game?.site_build_from_cabinet) {
+        fs.cpSync(src, buildDir, { recursive: true, force: true });
+        const cover = game?.site_game && game.cover?.startsWith('_media/')
+          ? game.cover : COVER_FILES.find((f) => fs.existsSync(path.join(src, f))) || null;
+        const icon = game?.site_game && game.icon?.startsWith('_media/')
+          ? game.icon : ICON_FILES.find((f) => fs.existsSync(path.join(src, f))) || null;
+        const files = fs.readdirSync(src, { recursive: true }).filter((f) => fs.statSync(path.join(src, f)).isFile());
+        const size = files.reduce((n, f) => n + fs.statSync(path.join(src, f)).size, 0);
+        if (!game) {
+          const official = officialOwner && (!credit || credit === STUDIO_NAME);
+          const featured = Number.isInteger(meta.featured) ? meta.featured : 0;
+          insertRelease.run(id, official ? officialOwner.id : studio.id, official ? 1 : 0,
+            title, genre, age, description, howToPlay, size, files.length, cover, icon, credit, featured, t, t);
+        } else {
+          updateBuild.run(cover, icon, size, files.length, id);
+        }
       }
-      q.updateMeta.run(String(meta.title || slug).slice(0, 60), genre, age,
-        String(meta.description || '').slice(0, 1500), String(meta.how_to_play || '').slice(0, 600), Date.now(), id);
-      db.prepare('UPDATE games SET cover = ?, icon = ?, size = ?, file_count = ? WHERE id = ?').run(cover, icon, size, files.length, id);
-      db.prepare('UPDATE games SET external_author = ? WHERE id = ?').run(String(meta.author || '').slice(0, 100), id);
-      // featured из meta.json — только для новой игры: дальше подборку ведёт владелец в админке, и перезапуск
-      // сервера её не сбрасывает (раньше отметки «на главную» у демо-игр пропадали после каждого выката).
-      if (fresh && Number.isInteger(meta.featured)) db.prepare('UPDATE games SET featured = ? WHERE id = ?').run(meta.featured, id);
-      assignSlug(id, slug);
+      if (game && !game.site_metadata_from_cabinet) {
+        q.updateMeta.run(title, genre, age, description, howToPlay, t, id);
+      }
+      if (game && !game.site_game) updateCredit.run(credit, id);
+      if (!game?.slug) assignSlug(id, slug);
     }
   }
 
@@ -916,7 +951,8 @@ export function createApp({
     if (!game) throw new HttpError(404, 'Игра не найдена');
     const token = cookies(req).vid;
     const vote = token ? q.myVote.get(id, sha256(token)) : null;
-    const { tags, languages, platforms, controls, screenshots, next_status, next_reason, next_size, next_file_count, next_at, ...rest } = game;
+    const { tags, languages, platforms, controls, screenshots, next_status, next_reason, next_size, next_file_count, next_at,
+      site_metadata_from_cabinet, site_build_from_cabinet, ...rest } = game;
     send(res, 200, { game: { ...rest, ...metaView(game), my_vote: vote ? vote.value : 0 } });
   }
 
