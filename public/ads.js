@@ -24,13 +24,27 @@
 
   const isTouch = () => matchMedia('(pointer: coarse)').matches || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
   const loaded = {};
-  function loadScript(src, attrs = {}) {
+  function loadScript(src, attrs = {}, timeoutMs = 0) {
     loaded[src] ??= new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = src; s.async = true;
       for (const [k, v] of Object.entries(attrs)) s.setAttribute(k, v);
-      s.onload = resolve; s.onerror = () => reject(new Error(`Не загрузился ${src}`));
+      const cleanup = () => {
+        clearTimeout(timer);
+        s.onload = s.onerror = null;
+      };
+      const fail = () => {
+        cleanup();
+        s.remove();
+        reject(new Error(`Не загрузился ${src}`));
+      };
+      const timer = timeoutMs ? setTimeout(fail, timeoutMs) : null;
+      s.onload = () => { cleanup(); resolve(); };
+      s.onerror = fail;
       document.head.append(s);
+    }).catch((error) => {
+      delete loaded[src];
+      throw error;
     });
     return loaded[src];
   }
@@ -134,10 +148,18 @@
   // ---------- Рекламная сеть VK ----------
   // Полноэкранный блок на сайте — тот же тег mrg-tag; событий «показан/закрыт» у него нет,
   // поэтому следим за рекламными фреймами: появился — показ идёт, все пропали — закрыли.
-  // Если за VK_WAIT_MS ничего не появилось — рекламы нет.
+  // Лимит ожидания включает загрузку скрипта и ответ сети.
   // За награду ждём дольше: своей заставки на этот случай больше нет (решение пользователя 31.10.2026),
   // а на телефоне ответ VK бывает и через 10 с.
   const VK_WAIT_MS = 8000, VK_REWARD_WAIT_MS = 15000, VK_MAX_MS = 45000;
+  const loadVk = () => loadScript('https://ad.mail.ru/static/ads-async.js', {}, VK_REWARD_WAIT_MS);
+
+  function removeQueuedVkAd(request) {
+    // Пока скрипт VK инициализируется, он хранит запросы в массиве.
+    if (!Array.isArray(window.MRGtag)) return;
+    const index = window.MRGtag.indexOf(request);
+    if (index !== -1) window.MRGtag.splice(index, 1);
+  }
   // Показ VK — рамка или слой поверх страницы, которые стали видны после запроса и закрывают заметную часть
   // экрана (от 10 %). Смотрим не «новый элемент», а «стал видимым»: VK со второго показа переиспользует уже
   // вставленную рамку, и проверка «рамка новая» такой показ не замечала — игра не получала shown и не давала очко.
@@ -163,27 +185,47 @@
   }
   function vkFullscreen(slot, watch, waitMs = VK_WAIT_MS) {
     if (!slot) return Promise.resolve(null);
-    return loadScript('https://ad.mail.ru/static/ads-async.js').then(() => settle((finish) => {
-      const ins = document.createElement('ins');
-      ins.className = 'mrg-tag';
-      ins.setAttribute('data-ad-client', `ad-${slot}`);
-      ins.setAttribute('data-ad-slot', slot);
-      ins.setAttribute('data-ad_query', `dl=${encodeURIComponent(location.href)}`);
-      document.body.append(ins);
-      const started = Date.now();
-      let shown = false, shownAt = 0;
-      // Тег не убираем, если рекламы не дождались: ответ VK может прийти позже, и тогда окно появится —
-      // его заметит watch (заставка за награду) или оно просто закроется само.
-      const done = (result) => { clearInterval(poll); setTimeout(() => ins.remove(), result === 'none' ? 60000 : 0); finish(result); };
-      const poll = setInterval(() => {
-        if (watch()) { if (!shown) shownAt = Date.now(); shown = true; }
-        else if (shown) done('closed');
-        else if (Date.now() - started > waitMs) done('none');
-        // Закрытие так и не заметили, а показ шёл: через VK_MAX_MS считаем рекламу досмотренной, не держим игру.
-        if (shown && Date.now() - shownAt > VK_MAX_MS) done('closed');
-      }, 400);
-      (window.MRGtag = window.MRGtag || []).push({ onNoAds: () => { if (!shown) done('none'); } });
-    })).catch(() => 'none');
+    return new Promise((resolve) => {
+      let request, poll, playbackTimeout;
+      let shown = false, finished = false;
+      const finish = (result) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(wait);
+        clearTimeout(playbackTimeout);
+        clearInterval(poll);
+        if (request) {
+          removeQueuedVkAd(request);
+          request.element.remove();
+        }
+        resolve(result);
+      };
+      const observe = () => {
+        if (watch()) {
+          if (shown) return;
+          shown = true;
+          clearTimeout(wait);
+          // Если VK не убрал показанный слой, сохраняем прежний предел ожидания закрытия.
+          playbackTimeout = setTimeout(() => finish('closed'), VK_MAX_MS);
+        } else if (shown) finish('closed');
+      };
+      const wait = setTimeout(() => {
+        if (request) observe();
+        if (!shown) finish('none');
+      }, waitMs);
+      loadVk().then(() => {
+        if (finished) return;
+        const ins = document.createElement('ins');
+        ins.className = 'mrg-tag';
+        ins.setAttribute('data-ad-client', `ad-${slot}`);
+        ins.setAttribute('data-ad-slot', slot);
+        ins.setAttribute('data-ad_query', `dl=${encodeURIComponent(location.href)}`);
+        request = { element: ins, onNoAds: () => { if (!shown) finish('none'); } };
+        document.body.append(ins);
+        poll = setInterval(observe, 400);
+        (window.MRGtag = window.MRGtag || []).push(request);
+      }).catch(() => finish('none'));
+    });
   }
 
   // Игра сама развернула свою рамку во весь экран (screen.fullscreen в Яндекс-SDK, кнопка Unity): тогда браузер
@@ -234,16 +276,22 @@
       el.innerHTML = `<ins class="mrg-tag" style="display:inline-block;width:100%;max-width:728px;height:90px"
         data-ad-client="${bannerClient}" data-ad-slot="${bannerSlot}"></ins>`;
       const ins = el.firstElementChild;
+      const request = { element: ins };
       // Заполняемость у нового сайта низкая: если VK за 20 с ничего не поставил — свой баннер вместо пустоты.
       // Ответ VK на запрос баннера бывает и через 15 с, поэтому раньше не сдаёмся.
       const filled = () => [...ins.querySelectorAll('iframe, img')].some((x) => x.offsetHeight > 20);
+      const fallback = () => {
+        removeQueuedVkAd(request);
+        houseBanner(el);
+      };
       let tries = 0;
       const wait = setInterval(() => {
-        if (!ins.isConnected || filled()) return clearInterval(wait);
-        if (++tries >= 20) { clearInterval(wait); houseBanner(el); }
+        if (!ins.isConnected) { clearInterval(wait); removeQueuedVkAd(request); return; }
+        if (filled()) return clearInterval(wait);
+        if (++tries >= 20) { clearInterval(wait); fallback(); }
       }, 1000);
-      loadScript('https://ad.mail.ru/static/ads-async.js').catch(() => { clearInterval(wait); houseBanner(el); });
-      (window.MRGtag = window.MRGtag || []).push({});
+      loadVk().catch(() => { clearInterval(wait); if (ins.isConnected) fallback(); });
+      (window.MRGtag = window.MRGtag || []).push(request);
       return true;
     },
   };
