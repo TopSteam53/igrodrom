@@ -25,6 +25,7 @@ export function adsFromEnv(env = {}) {
       rewardedDesktop: str(env.ADS_YANDEX_REWARDED_DESKTOP),
       rewardedTouch: str(env.ADS_YANDEX_REWARDED_TOUCH),
       banner: str(env.ADS_YANDEX_BANNER),
+      homeBanner: str(env.ADS_YANDEX_HOME_BANNER),
     },
     vk: {
       bannerClient: str(env.ADS_VK_BANNER_CLIENT),

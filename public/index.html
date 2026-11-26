@@ -61,6 +61,7 @@
       </div>
     </div>
     <div class="grid" id="grid">
+      <div class="catalog-grid-group" id="gridStart">
       <!-- Силуэты карточек, пока грузится каталог; сервер подставляет сюда настоящие карточки для поисковиков -->
       <!--grid-->
       <div class="card sk" aria-hidden="true"><div class="cover"></div><div class="card-body"><b class="sk-line"></b><span class="sk-line short"></span></div></div>
@@ -72,6 +73,9 @@
       <div class="card sk" aria-hidden="true"><div class="cover"></div><div class="card-body"><b class="sk-line"></b><span class="sk-line short"></span></div></div>
       <div class="card sk" aria-hidden="true"><div class="cover"></div><div class="card-body"><b class="sk-line"></b><span class="sk-line short"></span></div></div>
       <!--/grid-->
+      </div>
+      <aside class="ad-banner catalog-ad hidden" id="homeAdBanner" aria-label="Реклама"></aside>
+      <div class="catalog-grid-group" id="gridEnd"></div>
     </div>
   </section>
 </main>
@@ -88,6 +92,7 @@
 </div></footer>
 
 <script src="app.js"></script>
+<script src="ads.js"></script>
 <script src="gamejam.js"></script>
 <script>GameJam.home();</script>
 <script>
@@ -97,6 +102,17 @@ const params = new URLSearchParams(location.search);
 const pageCat = document.querySelector('meta[name="gamely-category"]')?.content || '';
 let state = { q: params.get('q') || '', cat: params.get('category') || pageCat, sort: 'popular' };
 let games = [];
+const CARDS_BEFORE_AD = 12;
+let homeAdReady = false;
+let homeAdStarted = false;
+
+function updateHomeAd(eligible) {
+  const ad = $('homeAdBanner');
+  ad.classList.toggle('catalog-ad-filtered', !eligible);
+  if (!eligible || !homeAdReady || homeAdStarted) return;
+  homeAdStarted = true;
+  void IgrAds.banner(ad, 'home');
+}
 
 const SORTS = {
   popular: (a, b) => b.plays - a.plays || (rating(b) ?? -1) - (rating(a) ?? -1) || b.created_at - a.created_at,
@@ -132,9 +148,13 @@ function render() {
   $('randomGame').disabled = !list.length;
   $('allTitle').textContent = state.q ? `Поиск: «${state.q}»` : state.cat || 'Все игры';
   document.title = state.q ? `«${state.q}» — Gamely` : state.cat ? `${state.cat} — играть онлайн бесплатно | Gamely` : 'Gamely — бесплатные игры онлайн';
-  $('grid').innerHTML = list.length ? list.map(cardHTML).join('')
+  const homeAdEligible = !filtering && list.length > CARDS_BEFORE_AD;
+  const split = homeAdEligible ? CARDS_BEFORE_AD : list.length;
+  $('gridStart').innerHTML = list.length ? list.slice(0, split).map(cardHTML).join('')
     : `<div class="empty"><p>По запросу «${esc(state.q)}» игр нет${state.cat ? ` в категории «${esc(state.cat)}»` : ''}. Проверьте написание или выберите игру из всего каталога.</p>
        <a class="btn" href="index.html">Показать все игры</a></div>`;
+  $('gridEnd').innerHTML = list.slice(split).map((game, i) => cardHTML(game, split + i)).join('');
+  updateHomeAd(homeAdEligible);
 }
 
 // ---------- карусель: слайды из админки (раздел «Карусель»), а пока их нет — отмеченные и популярные игры ----------
@@ -331,6 +351,11 @@ loadCatalog().then(async ({ live, games: list }) => {
   if (!live) $('staticNote').classList.remove('hidden');
   render();
   if (!live) return;
+  Igr.me().then((user) => {
+    if (user) IgrAds.setNoAds(user.noAdsUntil);
+    homeAdReady = true;
+    updateHomeAd(!state.q && !state.cat && games.length > CARDS_BEFORE_AD);
+  });
   loadTournament();
   loadInvitePromo();
   loadTasksPromo();

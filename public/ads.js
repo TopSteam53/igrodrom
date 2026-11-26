@@ -136,16 +136,19 @@
         .catch(() => null);
       return rewarded;
     },
-    async banner(el) {
-      const blockId = (config.yandex || {}).banner;
+    async banner(el, placement) {
+      const blocks = config.yandex || {};
+      const blockId = placement === 'home' ? blocks.homeBanner : blocks.banner;
       if (!blockId) return null;
       const renderTo = `yandex_rtb_${blockId}`;
-      el.innerHTML = `<div id="${renderTo}"></div>`;
-      const container = el.firstElementChild;
+      const container = document.createElement('div');
+      container.id = renderTo;
+      container.className = 'yandex-banner-target';
+      el.replaceChildren(container);
       window.yaContextCb = window.yaContextCb || [];
       await loadScript('https://yandex.ru/ads/system/context.js', {}, BANNER_WAIT_MS);
       return settle((finish) => window.yaContextCb.push(() => {
-        if (!container.isConnected || el.classList.contains('hidden')) return finish(null);
+        if (!container.isConnected || !container.getClientRects().length) return finish(null);
         window.Ya.Context.AdvManager.render({
           blockId,
           renderTo,
@@ -442,14 +445,14 @@
      */
     testShow({ rewarded = false } = {}) { return testOverlay({ rewarded }); },
 
-    /** Баннер под игрой. Результат сообщает, что появилось в блоке после запроса. */
-    async banner(el) {
+    /** Результат сообщает, что появилось в рекламном месте после запроса. */
+    async banner(el, placement = 'game') {
       await ready;
-      const p = PROVIDERS[config.banner];
+      const p = PROVIDERS[placement === 'home' ? 'yandex' : config.banner];
       if (Date.now() < noAdsUntil || !p?.banner) return null;
       el.classList.remove('hidden');
       let result = null;
-      try { result = await p.banner(el); } catch {}
+      try { result = await p.banner(el, placement); } catch {}
       if (!result) el.replaceChildren();
       el.classList.toggle('hidden', !result);
       el.setAttribute('aria-label', result === 'recommendation' ? 'Рекомендация игры' : 'Реклама');

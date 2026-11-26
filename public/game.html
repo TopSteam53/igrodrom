@@ -84,7 +84,6 @@
       </details>
     </section>
     <p class="save-hint hidden" id="saveHint"></p>
-    <aside class="ad-banner hidden" id="adBanner" aria-label="Реклама"></aside>
 
     <div class="info">
       <div class="panel">
@@ -108,6 +107,8 @@
         </div>
       </div>
     </div>
+
+    <aside class="ad-banner hidden" id="adBanner" aria-label="Реклама"></aside>
 
     <section class="sec hidden" id="reviewsSec">
       <div class="sec-head"><h2>Отзывы <span class="mut" id="reviewCount"></span></h2></div>
@@ -219,7 +220,7 @@ function render(all) {
   if (live && !game.demo && game.author_id) {
     Igr.me().then((u) => $('thank').classList.toggle('hidden', !!u && u.id === game.author_id));
   }
-  // Баннер под игрой — только если сеть настроена на сервере и у игрока нет дня без рекламы.
+  // Баннер после описания — только если сеть настроена и у игрока нет дня без рекламы.
   (live ? Igr.me() : Promise.resolve(null)).then((u) => {
     if (u) IgrAds.setNoAds(u.noAdsUntil);
     return IgrAds.banner($('adBanner'));

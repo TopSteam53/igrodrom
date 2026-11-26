@@ -36,6 +36,12 @@ test('настройки рекламы из .env: значения по умо�
   assert.equal(y.fullscreenInterval, 90);
   assert.equal(y.firstDelay, 0);
   assert.equal(y.yandex.rewardedTouch, 'R-A-1-2');
+  const banners = adsFromEnv({ ADS_PROVIDER: 'vk', ADS_BANNER: 'yandex',
+    ADS_YANDEX_BANNER: 'R-A-10-1', ADS_YANDEX_HOME_BANNER: ' R-A-10-2 ' });
+  assert.equal(banners.provider, 'vk');
+  assert.equal(banners.banner, 'yandex');
+  assert.equal(banners.yandex.banner, 'R-A-10-1');
+  assert.equal(banners.yandex.homeBanner, 'R-A-10-2');
   assert.equal(y.adsTxt, 'a.com, 1, DIRECT\nb.com, 2, RESELLER');
   assert.equal(siteFromEnv({ METRIKA_ID: '12345678', SITE_TELEGRAM: '@igrodrom' }).telegram, 'igrodrom');
   assert.equal(siteFromEnv({ METRIKA_ID: '<script>' }).metrika, '', 'в номер счётчика ничего лишнего');
