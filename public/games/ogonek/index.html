@@ -1009,7 +1009,6 @@ function ellipseShadow(x, y, rx, a = 0.35) { ctx.fillStyle = `rgba(0,0,0,${a})`;
 const enemyZ = (e, T, t) => (T.fly ? T.fly + Math.sin(t * 3 + e.wob) * 4 : 0);
 const enemyK = (e, T) => (T.k || 1) * (e.elite ? 1.35 : 1);
 
-let groundPat = null;
 // Пятно света в карте темноты (вырезается из тьмы).
 const holeSprite = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -1033,14 +1032,16 @@ function draw() {
   const vis = (x, y) => x > vx0 && x < vx1 && y > vy0 && y < vy1;
   lights.length = 0;
 
-  // земля
-  if (!groundPat && img.ground) groundPat = ctx.createPattern(img.ground, 'repeat');
-  if (groundPat) {
-    const GS = 8 * U / 512;
-    ctx.save(); ctx.scale(GS, GS * TILT); ctx.fillStyle = groundPat;
-    // земля — ровно по экрану (с запасом на тряску), без полей для спрайтов: это самая большая заливка кадра
-    const gx0 = camX - W / 2 / zoom - 24, gy0 = camY - H / 2 / zoom / TILT - 24;
-    ctx.fillRect(gx0 / GS, gy0 / GS, (W / zoom + 48) / GS, (H / zoom / TILT + 48) / GS); ctx.restore();
+  // Рисуем видимые плитки текстуры. Масштабированная заливка узором на весь экран тормозит Canvas.
+  if (img.ground) {
+    const tile = 8 * U;
+    const left = camX - W / 2 / zoom - 24, right = camX + W / 2 / zoom + 24;
+    const top = camY - H / 2 / zoom / TILT - 24, bottom = camY + H / 2 / zoom / TILT + 24;
+    for (let y = Math.floor(top / tile) * tile; y < bottom; y += tile) {
+      for (let x = Math.floor(left / tile) * tile; x < right; x += tile) {
+        ctx.drawImage(img.ground, x, y * TILT, tile, tile * TILT);
+      }
+    }
   }
   for (const d of decals) { ctx.fillStyle = `rgba(10,6,4,${Math.min(0.35, d.life * 0.2)})`; ctx.beginPath(); ctx.ellipse(d.x, d.y * TILT, d.r, d.r * TILT, 0, 0, 7); ctx.fill(); }
   // круг, куда тени боятся заходить
