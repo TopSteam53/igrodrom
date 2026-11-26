@@ -156,6 +156,7 @@ async function load() {
       if (r.ok) game = { ...game, ...(await r.json()).game };
     } catch {}
   }
+  if (live) IgrAds.trackGame?.({ statId: game.ad_stat_id, report: countAdActivity });
   render(cat.games);
   if (live) GameJam.onGame(game.id);
   playButton.onclick = () => startGame();
@@ -321,6 +322,15 @@ function countAd(kind) {
   if (!live) return;
   fetch(`/api/games/${game.id}/ad`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind }) })
     .catch(() => {});
+}
+
+function countAdActivity(activity) {
+  fetch(`/api/games/${game.id}/ad-activity`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(activity),
+    keepalive: true,
+  }).catch(() => {});
 }
 
 // Время считается, только пока вкладка видна.

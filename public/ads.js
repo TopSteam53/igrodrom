@@ -22,6 +22,20 @@
   let startedAt = 0;
   let lastFullscreen = 0;
   let busy = false;
+  let gameTracking = null;
+
+  function beginActivity(provider, format) {
+    const tracking = gameTracking;
+    const recorded = new Set();
+    function report(event) {
+      if (!tracking || recorded.has(event)) return;
+      if (event === 'unconfirmed' && (recorded.has('shown') || recorded.has('no_fill'))) return;
+      recorded.add(event);
+      tracking.report({ provider, format, event });
+    }
+    report('requested');
+    return report;
+  }
 
   const isTouch = () => matchMedia('(pointer: coarse)').matches || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
   const loaded = {};
@@ -110,13 +124,17 @@
 
   // ---------- Рекламная сеть Яндекса ----------
   // Код блоков сверьте с кабинетом partner.yandex.ru: там показан точный вызов для каждого блока.
-  function yandexRender(params) {
+  function yandexRender(params, report) {
     window.yaContextCb = window.yaContextCb || [];
     return loadScript('https://yandex.ru/ads/system/context.js').then(() => settle((finish) => {
       window.yaContextCb.push(() => window.Ya.Context.AdvManager.render({
         ...params,
+        ...(gameTracking?.statId && { statId: gameTracking.statId }),
         onClose: () => finish('closed'),
         onError: () => finish(null),
+        onRender: (data) => {
+          if (['direct', 'rtb'].includes(data?.product)) report('shown');
+        },
       }));
     }));
   }
@@ -125,37 +143,51 @@
       const y = config.yandex || {};
       const blockId = isTouch() ? y.fullscreenTouch || y.fullscreenDesktop : y.fullscreenDesktop || y.fullscreenTouch;
       if (!blockId) return false;
-      return (await yandexRender({ blockId, type: 'fullscreen', platform: isTouch() ? 'touch' : 'desktop' }).catch(() => null)) === 'closed';
+      const report = beginActivity('yandex', 'fullscreen');
+      const closed = (await yandexRender({ blockId, type: 'fullscreen', platform: isTouch() ? 'touch' : 'desktop' }, report).catch(() => null)) === 'closed';
+      report(closed ? 'shown' : 'unconfirmed');
+      return closed;
     },
     async rewarded() {
       const y = config.yandex || {};
       const blockId = isTouch() ? y.rewardedTouch || y.rewardedDesktop : y.rewardedDesktop || y.rewardedTouch;
       if (!blockId) return null; // формат не подключён — как без рекламы
+      const report = beginActivity('yandex', 'rewarded');
       let rewarded = false;
-      await yandexRender({ blockId, type: 'rewarded', platform: isTouch() ? 'touch' : 'desktop', onRewarded: (ok) => { rewarded = !!ok; } })
+      await yandexRender({ blockId, type: 'rewarded', platform: isTouch() ? 'touch' : 'desktop', onRewarded: (ok) => { rewarded = !!ok; } }, report)
         .catch(() => null);
+      if (rewarded) {
+        report('shown');
+        report('rewarded');
+      } else report('unconfirmed');
       return rewarded;
     },
     async banner(el, placement) {
       const blocks = config.yandex || {};
       const blockId = placement === 'home' ? blocks.homeBanner : blocks.banner;
       if (!blockId) return null;
+      const report = placement === 'game' && gameTracking ? beginActivity('yandex', 'banner') : null;
       const renderTo = `yandex_rtb_${blockId}`;
       const container = document.createElement('div');
       container.id = renderTo;
       container.className = 'yandex-banner-target';
       el.replaceChildren(container);
       window.yaContextCb = window.yaContextCb || [];
-      await loadScript('https://yandex.ru/ads/system/context.js', {}, BANNER_WAIT_MS);
-      return settle((finish) => window.yaContextCb.push(() => {
-        if (!container.isConnected || !container.getClientRects().length) return finish(null);
-        window.Ya.Context.AdvManager.render({
-          blockId,
-          renderTo,
-          onError: (data) => { if (data?.type === 'error') finish(null); },
-          onRender: (data) => finish(['direct', 'rtb'].includes(data?.product) ? 'banner' : null),
-        });
-      }), BANNER_WAIT_MS);
+      const result = await loadScript('https://yandex.ru/ads/system/context.js', {}, BANNER_WAIT_MS)
+        .then(() => settle((finish) => window.yaContextCb.push(() => {
+          if (!container.isConnected || !container.getClientRects().length) return finish(null);
+          const params = {
+            blockId,
+            renderTo,
+            ...(placement === 'game' && gameTracking?.statId && { statId: gameTracking.statId }),
+            onError: (data) => { if (data?.type === 'error') finish(null); },
+            onRender: (data) => finish(['direct', 'rtb'].includes(data?.product) ? 'banner' : null),
+          };
+          if (report) window.Ya.Context.AdvManager.render(params, () => finish('no_fill'));
+          else window.Ya.Context.AdvManager.render(params);
+        }), BANNER_WAIT_MS)).catch(() => null);
+      report?.(result === 'banner' ? 'shown' : result || 'unconfirmed');
+      return result === 'banner' ? result : null;
     },
   };
 
@@ -197,8 +229,7 @@
     const overlay = (e) => e.tagName === 'IFRAME' || e.closest('ins.mrg-tag') || ['fixed', 'absolute'].includes(getComputedStyle(e).position);
     return () => candidates().find((e) => !before.has(e) && big(e) && overlay(e)) || null;
   }
-  function vkFullscreen(slot, watch, waitMs = VK_WAIT_MS) {
-    if (!slot) return Promise.resolve(null);
+  function vkFullscreen(slot, watch, report, waitMs = VK_WAIT_MS) {
     return new Promise((resolve) => {
       let request, poll, playbackTimeout;
       let shown = false, finished = false;
@@ -218,6 +249,7 @@
         if (watch()) {
           if (shown) return;
           shown = true;
+          report('shown');
           clearTimeout(wait);
           // Если VK не убрал показанный слой, сохраняем прежний предел ожидания закрытия.
           playbackTimeout = setTimeout(() => finish('closed'), VK_MAX_MS);
@@ -234,7 +266,7 @@
         ins.setAttribute('data-ad-client', `ad-${slot}`);
         ins.setAttribute('data-ad-slot', slot);
         ins.setAttribute('data-ad_query', `dl=${encodeURIComponent(location.href)}`);
-        request = { element: ins, onNoAds: () => { if (!shown) finish('none'); } };
+        request = { element: ins, onNoAds: () => { if (!shown) finish('no_fill'); } };
         document.body.append(ins);
         poll = setInterval(observe, 400);
         (window.MRGtag = window.MRGtag || []).push(request);
@@ -271,26 +303,35 @@
   }
   const vk = {
     async fullscreen() {
-      return (await vkFullscreen((config.vk || {}).fullscreenSlot, vkWatcher())) === 'closed';
+      const slot = config.vk?.fullscreenSlot;
+      if (!slot) return false;
+      const report = beginActivity('vk', 'fullscreen');
+      const result = await vkFullscreen(slot, vkWatcher(), report);
+      if (result !== 'closed') report(result === 'no_fill' ? 'no_fill' : 'unconfirmed');
+      return result === 'closed';
     },
     // true — реклама VK показана и закрыта, false — рекламы нет, null — блок за награду не настроен.
     async rewarded() {
       const slot = (config.vk || {}).rewardedSlot;
       if (!slot) return null;
+      const report = beginActivity('vk', 'rewarded');
       const note = waitNote();
       const watch = vkWatcher();
-      const r = await vkFullscreen(slot, () => { const ad = watch(); if (ad) note.hide(); return ad; }, VK_REWARD_WAIT_MS);
-      if (r === 'closed') { note.remove(); return true; }
+      const r = await vkFullscreen(slot, () => { const ad = watch(); if (ad) note.hide(); return ad; }, report, VK_REWARD_WAIT_MS);
+      if (r === 'closed') { report('rewarded'); note.remove(); return true; }
+      report(r === 'no_fill' ? 'no_fill' : 'unconfirmed');
       await note.nothing();
       return false;
     },
     async banner(el) {
       const { bannerClient, bannerSlot } = config.vk || {};
       if (!bannerClient || !bannerSlot) return null;
+      const report = beginActivity('vk', 'banner');
       el.innerHTML = `<ins class="mrg-tag" style="display:inline-block;width:100%;max-width:728px;height:90px"
         data-ad-client="${bannerClient}" data-ad-slot="${bannerSlot}"></ins>`;
       const ins = el.firstElementChild;
-      const request = { element: ins };
+      let noFill = false;
+      const request = { element: ins, onNoAds: () => { noFill = true; } };
       const loadedFrames = new WeakSet();
       ins.addEventListener('load', (event) => {
         if (event.target.localName === 'iframe') loadedFrames.add(event.target);
@@ -313,6 +354,7 @@
       }, BANNER_WAIT_MS);
       clearInterval(timer);
       removeQueuedVkAd(request);
+      report(shown ? 'shown' : noFill ? 'no_fill' : 'unconfirmed');
       if (shown || !ins.isConnected) return shown;
       ins.remove();
       return houseBanner(el);
@@ -392,6 +434,7 @@
     setNoAds(until) { noAdsUntil = Number(until) || 0; },
     get noAds() { return Date.now() < noAdsUntil; },
     get config() { return config; },
+    trackGame(tracking) { gameTracking = tracking; },
     /** Игрок нажал «Играть»: отсюда считаются первые секунды без рекламы. */
     start() { startedAt = Date.now(); },
 

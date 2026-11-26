@@ -31,6 +31,7 @@
     <button data-pane="reviews">Отзывы <span class="count" id="cntReviews"></span></button>
     <button data-pane="hero" class="owner-only">Карусель</button>
     <button data-pane="payments" class="owner-only">Платежи</button>
+    <button data-pane="gameAds" class="owner-only">Доходы и выплаты</button>
     <button data-pane="tournament" class="owner-only">Турнир недели</button>
     <button data-pane="shop">Витрина</button>
     <button data-pane="invites">Приглашения</button>
@@ -302,6 +303,28 @@
       <div class="panel table-panel"><table class="tbl" id="srcTable"></table></div>
     </section>
 
+    <section class="pane hidden" id="pane-gameAds">
+      <h1 class="adm-title">Доходы и выплаты</h1>
+      <p class="mut">Статистика рекламы на страницах игр. Доход и суммы к выплате появятся после подключения отчётов рекламных сетей.</p>
+      <form id="gameAdsPeriod" class="team-add">
+        <label for="gameAdsMonth">Месяц</label>
+        <input type="month" id="gameAdsMonth" min="2000-01" max="2099-12" pattern="20[0-9]{2}-(0[1-9]|1[0-2])" placeholder="ГГГГ-ММ" required>
+        <button class="btn" type="submit">Показать</button>
+      </form>
+      <div class="kpis" id="gameAdsKpis"></div>
+      <p class="mut">Показы и награды считаются по сигналам на странице игры. «Без рекламы» означает ответ сети об отсутствии объявления. «Без подтверждения» включает тайм-ауты и ошибки загрузки.</p>
+      <div class="panel table-panel" tabindex="0" role="region" aria-label="Статистика по играм">
+        <table class="tbl">
+          <thead><tr>
+            <th scope="col">Игра</th><th scope="col">Автор</th><th scope="col">Срез РСЯ</th><th scope="col">Сеть и формат</th>
+            <th scope="col" class="n">Запросы</th><th scope="col" class="n">Показы</th>
+            <th scope="col" class="n">Без рекламы</th><th scope="col" class="n">Без подтверждения</th><th scope="col" class="n">Награды</th>
+          </tr></thead>
+          <tbody id="gameAdsRows"></tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="pane hidden" id="pane-log">
       <h1 class="adm-title">Журнал решений</h1>
       <p class="mut">Последние 200 действий команды: кто, что и почему.</p>
@@ -355,8 +378,8 @@ async function ask(title, text, placeholder = 'Причина') {
 }
 
 // ---------- разделы ----------
-const loaders = { overview: loadOverview, users: loadUsers, games: loadQueue, devs: loadDevQueue, avatars: loadAvatars, reviews: loadReviews, hero: loadHero, payments: loadPayments, tournament: loadTournament, shop: loadShopStats, invites: loadInviteStats, achievements: loadAchievementStats, partners: loadPartners, sources: loadSources, tasks: loadTasks, log: loadLog, team: loadTeam, system: loadSystem };
-const ownerPanes = new Set(['payments', 'tournament', 'team', 'partners', 'sources', 'tasks', 'hero', 'system']);
+const loaders = { overview: loadOverview, users: loadUsers, games: loadQueue, devs: loadDevQueue, avatars: loadAvatars, reviews: loadReviews, hero: loadHero, payments: loadPayments, gameAds: loadGameAds, tournament: loadTournament, shop: loadShopStats, invites: loadInviteStats, achievements: loadAchievementStats, partners: loadPartners, sources: loadSources, tasks: loadTasks, log: loadLog, team: loadTeam, system: loadSystem };
+const ownerPanes = new Set(['payments', 'gameAds', 'tournament', 'team', 'partners', 'sources', 'tasks', 'hero', 'system']);
 let currentPane = 'overview', paneLoad = 0;
 async function openPane(name, writeHistory = true) {
   if (!loaders[name] || (!me?.isAdmin && ownerPanes.has(name))) name = 'overview';
@@ -418,6 +441,35 @@ const spark = (values) => {
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
 };
 const kpi = (label, value, sub = '', series = null) => `<div class="kpi"><span>${label}</span><b>${value}</b>${sub ? `<small class="mut">${sub}</small>` : ''}${series ? spark(series) : ''}</div>`;
+
+let gameAdsMonth = '';
+async function loadGameAds() {
+  const month = gameAdsMonth;
+  const { rows, month: period } = await api('GET', `/api/admin/game-ad-activity${month ? `?month=${encodeURIComponent(month)}` : ''}`);
+  if (month !== gameAdsMonth) return;
+  $('gameAdsMonth').value = period;
+  const providers = { vk: 'VK', yandex: 'Яндекс' };
+  const formats = { banner: 'баннер', fullscreen: 'полноэкранная', rewarded: 'за награду' };
+  const metrics = [
+    ['requests', 'Запросы'], ['shown', 'Показы'], ['no_fill', 'Без рекламы'],
+    ['unconfirmed', 'Без подтверждения'], ['rewards', 'Награды'],
+  ];
+  $('gameAdsKpis').innerHTML = metrics.map(([key, label]) => kpi(label, fmt(rows.reduce((sum, row) => sum + (row[key] || 0), 0)))).join('');
+  $('gameAdsRows').innerHTML = rows.map((row) => `<tr>
+    <td><b>${esc(row.title)}</b></td>
+    <td>${row.site_game ? 'Gamely' : esc(row.author)}</td>
+    <td>${row.stat_id ?? 'Нет'}</td>
+    ${row.provider
+      ? `<td>${providers[row.provider]}, ${formats[row.format]}</td>${metrics.map(([key]) => `<td class="n">${fmt(row[key])}</td>`).join('')}`
+      : '<td colspan="6" class="mut">За этот месяц событий пока нет</td>'}
+  </tr>`).join('') || '<tr><td colspan="9" class="mut">В каталоге пока нет опубликованных игр</td></tr>';
+}
+$('gameAdsPeriod').onsubmit = (event) => {
+  event.preventDefault();
+  gameAdsMonth = $('gameAdsMonth').value;
+  openPane('gameAds', false);
+};
+
 const FLOW = {
   welcome: 'Подарок новичку', daily: 'Бонус за вход', grant: 'Выдал владелец', achievement: 'Достижения', tournament: 'Турнир недели',
   referral: 'Приглашения', partner: 'Промокоды блогеров', task: 'Задания (Telegram)', purchase: 'Покупка монеток', spend: 'Траты в играх', shop: 'Витрина', thanks: 'Спасибо авторам', no_ads: 'День без рекламы',
