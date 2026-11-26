@@ -122,3 +122,31 @@ test('открыта напрямую, не в iframe: сохраняет в loc
   assert.equal(win.storageData.get('igrodrom-sdk:my-game'), '{"best":7}');
   assert.deepEqual(await sdk.data.get(), { best: 7 });
 });
+
+test('игровой бонус требует подтверждённого показа и блокирует повторное нажатие', async () => {
+  const win = fakeWindow();
+  win.parent = win;
+  vm.runInNewContext(SDK, win);
+  const { watchReward } = win.Gamely;
+  const button = { disabled: false };
+  const failures = [];
+  const unavailable = (message) => failures.push(message);
+  const sdk = await win.Gamely.init();
+  assert.equal(await watchReward(sdk, button, unavailable), false, "режим без площадки");
+  assert.equal(await watchReward({ ads: { rewarded: async () => ({ shown: true, rewarded: false }) } }, button, unavailable), false);
+  assert.equal(await watchReward({ ads: { rewarded: async () => { throw new Error("No fill"); } } }, button, unavailable), false);
+  assert.equal(failures.length, 3);
+  assert.equal(button.disabled, false);
+
+  let finish;
+  let calls = 0;
+  const ads = { rewarded: () => { calls++; return new Promise((resolve) => { finish = resolve; }); } };
+  const first = watchReward({ ads }, button, unavailable);
+  assert.equal(button.disabled, true);
+  assert.equal(await watchReward({ ads }, button, unavailable), false);
+  assert.equal(calls, 1);
+  finish({ shown: true, rewarded: true });
+  assert.equal(await first, true);
+  assert.equal(button.disabled, false);
+  assert.equal(failures.length, 3);
+});

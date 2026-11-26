@@ -374,6 +374,23 @@
     return initPromise;
   }
 
-  global.Gamely = { init: init, version: VERSION, MAX_SAVE_BYTES: MAX_SAVE_BYTES };
+  // In-game bonuses require both confirmation and an actual ad impression.
+  async function watchReward(sdk, button, onUnavailable) {
+    if (button.disabled) return false;
+    button.disabled = true;
+    let result;
+    try {
+      if (sdk) result = await sdk.ads.rewarded();
+    } catch {
+      // SDK errors and unavailable ads leave the bonus locked.
+    } finally {
+      button.disabled = false;
+    }
+    const confirmed = result?.shown === true && result.rewarded === true;
+    if (!confirmed) onUnavailable?.("Реклама сейчас недоступна или не досмотрена");
+    return confirmed;
+  }
+
+  global.Gamely = { init: init, version: VERSION, MAX_SAVE_BYTES: MAX_SAVE_BYTES, watchReward: watchReward };
   global.Igrodrom = global.Gamely; // старое имя площадки: игры, собранные под него, продолжают работать
 })(typeof window !== 'undefined' ? window : globalThis);
