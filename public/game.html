@@ -66,6 +66,8 @@
       <button class="btn sm" id="full">Во весь экран</button>
     </div>
 
+    <aside class="ad-banner hidden" id="adBanner" aria-label="Реклама"></aside>
+
     <section class="panel jam-game hidden" id="jamGame" aria-labelledby="jamGameTitle">
       <h2 id="jamGameTitle"><a href="/gamejam">Геймджем</a></h2>
       <p data-jam-ai></p>
@@ -107,8 +109,6 @@
         </div>
       </div>
     </div>
-
-    <aside class="ad-banner hidden" id="adBanner" aria-label="Реклама"></aside>
 
     <section class="sec hidden" id="reviewsSec">
       <div class="sec-head"><h2>Отзывы <span class="mut" id="reviewCount"></span></h2></div>
@@ -220,7 +220,7 @@ function render(all) {
   if (live && !game.demo && game.author_id) {
     Igr.me().then((u) => $('thank').classList.toggle('hidden', !!u && u.id === game.author_id));
   }
-  // Баннер после описания — только если сеть настроена и у игрока нет дня без рекламы.
+  // Баннер под игровыми кнопками — только если сеть настроена и у игрока нет дня без рекламы.
   (live ? Igr.me() : Promise.resolve(null)).then((u) => {
     if (u) IgrAds.setNoAds(u.noAdsUntil);
     return IgrAds.banner($('adBanner'));
