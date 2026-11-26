@@ -305,12 +305,37 @@
 
     <section class="pane hidden" id="pane-gameAds">
       <h1 class="adm-title">Доходы и выплаты</h1>
-      <p class="mut">Статистика рекламы на страницах игр. Доход и суммы к выплате появятся после подключения отчётов рекламных сетей.</p>
       <form id="gameAdsPeriod" class="team-add">
         <label for="gameAdsMonth">Месяц</label>
         <input type="month" id="gameAdsMonth" min="2000-01" max="2099-12" pattern="20[0-9]{2}-(0[1-9]|1[0-2])" placeholder="ГГГГ-ММ" required>
         <button class="btn" type="submit">Показать</button>
       </form>
+      <section class="sec" aria-labelledby="gameRevenueHeading">
+        <div class="sec-head"><h2 id="gameRevenueHeading">Доход по отчёту РСЯ</h2></div>
+        <p id="gameSettlementStatus" class="mut"></p>
+        <div class="acts">
+          <button class="btn sm" type="button" id="gameSettlementImport">Загрузить отчёт РСЯ</button>
+          <button class="btn primary sm" type="button" id="gameSettlementClose" hidden>Закрыть месяц</button>
+        </div>
+        <div id="gameSettlementReport" hidden>
+          <div class="kpis" id="gameSettlementTotals"></div>
+          <div class="panel table-panel" tabindex="0" role="region" aria-label="Доход по играм">
+            <table class="tbl">
+              <thead><tr><th scope="col">Игра</th><th scope="col">Автор</th><th scope="col">Срез РСЯ</th>
+                <th scope="col" class="n">Показы РСЯ</th><th scope="col" class="n">Доход без НДС</th><th scope="col" class="n">Доля автора</th></tr></thead>
+              <tbody id="gameSettlementGames"></tbody>
+            </table>
+          </div>
+          <h3>Выплаты за месяц</h3>
+          <div class="panel table-panel" tabindex="0" role="region" aria-label="Выплаты авторам">
+            <table class="tbl">
+              <thead><tr><th scope="col">Автор</th><th scope="col" class="n">Сумма</th><th scope="col">Статус</th></tr></thead>
+              <tbody id="gameSettlementAuthors"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <div class="sec-head"><h2>Активность на страницах игр</h2></div>
       <div class="kpis" id="gameAdsKpis"></div>
       <p class="mut">Показы и награды считаются по сигналам на странице игры. «Без рекламы» означает ответ сети об отсутствии объявления. «Без подтверждения» включает тайм-ауты и ошибки загрузки.</p>
       <div class="panel table-panel" tabindex="0" role="region" aria-label="Статистика по играм">
@@ -443,11 +468,51 @@ const spark = (values) => {
 const kpi = (label, value, sub = '', series = null) => `<div class="kpi"><span>${label}</span><b>${value}</b>${sub ? `<small class="mut">${sub}</small>` : ''}${series ? spark(series) : ''}</div>`;
 
 let gameAdsMonth = '';
+let gameSettlement = null;
+const settlementPath = '/api/admin/game-ad-settlement';
+const centsToRub = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' });
+const settlementRub = (cents) => centsToRub.format(cents / 100);
+
+function renderGameSettlement(data) {
+  gameSettlement = data;
+  const { report, configured, closedAt, updatedAt, authorPercent } = data;
+  const split = `Доля автора ${authorPercent}%, Gamely ${100 - authorPercent}%.`;
+  const state = closedAt ? `Месяц закрыт ${date(closedAt)}.`
+    : report ? `Предварительные суммы по ${report.through}. Отчёт загружен ${when(updatedAt)}.`
+    : configured ? 'Отчёт за этот месяц ещё не загружен.' : 'Ключ статистики РСЯ и игровые блоки настраиваются на сервере.';
+  $('gameSettlementStatus').textContent = `${state} ${split}`;
+  $('gameSettlementImport').disabled = !configured || !!closedAt;
+  $('gameSettlementClose').hidden = !data.canClose;
+  $('gameSettlementClose').disabled = false;
+  $('gameSettlementReport').hidden = !report;
+  if (!report) return;
+  $('gameSettlementTotals').innerHTML = [
+    kpi('Доход РСЯ', settlementRub(report.total)),
+    kpi('Доля авторов', settlementRub(report.due)),
+    kpi('Доход Gamely', settlementRub(report.gamely)),
+    kpi('Без привязки к автору', settlementRub(report.unassigned)),
+  ].join('');
+  $('gameSettlementGames').innerHTML = report.games.map((game) => `<tr>
+    <td><b>${esc(game.title)}</b></td><td>${esc(game.author)}</td><td>${game.statId}</td>
+    <td class="n">${fmt(game.shows)}</td><td class="n">${settlementRub(game.revenue)}</td><td class="n">${settlementRub(game.due)}</td>
+  </tr>`).join('') || '<tr><td colspan="6" class="mut">В отчёте пока нет показов с ID игры.</td></tr>';
+  $('gameSettlementAuthors').innerHTML = report.authors.map((author) => `<tr>
+    <td><b>${esc(author.name)}</b></td><td class="n">${settlementRub(author.due)}</td>
+    <td>${author.paidOn ? `Выплачено ${esc(author.paidOn)}`
+      : closedAt ? `<button type="button" class="btn sm" data-author="${author.id}">Отметить выплату</button>` : 'Предварительно'}</td>
+  </tr>`).join('') || '<tr><td colspan="3" class="mut">За месяц нет начислений авторам.</td></tr>';
+}
+
 async function loadGameAds() {
   const month = gameAdsMonth;
-  const { rows, month: period } = await api('GET', `/api/admin/game-ad-activity${month ? `?month=${encodeURIComponent(month)}` : ''}`);
+  const search = month ? `?month=${encodeURIComponent(month)}` : '';
+  const [{ rows, month: period }, settlement] = await Promise.all([
+    api('GET', `/api/admin/game-ad-activity${search}`), api('GET', settlementPath + search),
+  ]);
   if (month !== gameAdsMonth) return;
   $('gameAdsMonth').value = period;
+  $('gameAdsMonth').max = settlement.today.slice(0, 7);
+  renderGameSettlement(settlement);
   const providers = { vk: 'VK', yandex: 'Яндекс' };
   const formats = { banner: 'баннер', fullscreen: 'полноэкранная', rewarded: 'за награду' };
   const metrics = [
@@ -468,6 +533,42 @@ $('gameAdsPeriod').onsubmit = (event) => {
   event.preventDefault();
   gameAdsMonth = $('gameAdsMonth').value;
   openPane('gameAds', false);
+};
+
+async function saveGameSettlement(action, current, body) {
+  try {
+    const data = await api('POST', `${settlementPath}/${action}?month=${encodeURIComponent(current.month)}`, body);
+    if (gameSettlement === current) renderGameSettlement(data);
+    return true;
+  } catch (error) {
+    toast(error.message, true);
+    return false;
+  }
+}
+$('gameSettlementImport').onclick = async () => {
+  const current = gameSettlement;
+  $('gameSettlementImport').disabled = true;
+  const imported = await saveGameSettlement('import', current);
+  if (imported) toast('Отчёт РСЯ загружен');
+  else if (gameSettlement === current) $('gameSettlementImport').disabled = false;
+};
+$('gameSettlementClose').onclick = async () => {
+  const current = gameSettlement;
+  const body = document.createElement('p');
+  body.textContent = `Сверьте отчёт РСЯ за ${current.month}. После закрытия начисления ${settlementRub(current.report.due)} фиксируются, и можно отмечать выплаты авторам.`;
+  const ok = await dialog({ title: 'Закрыть расчёт за месяц?', body, buttons: [{ text: 'Отмена', value: false }, { text: 'Закрыть месяц', value: true, cls: 'primary' }] });
+  if (ok && await saveGameSettlement('close', current, { revision: current.revision })) toast('Месяц закрыт');
+};
+$('gameSettlementAuthors').onclick = async (event) => {
+  const button = event.target.closest('[data-author]');
+  if (!button) return;
+  const current = gameSettlement;
+  const author = current.report.authors.find((item) => item.id === Number(button.dataset.author));
+  const body = document.createElement('div');
+  body.innerHTML = `<p>${esc(author.name)}, ${settlementRub(author.due)}. Укажите дату уже проведённого перевода.</p>
+    <label for="gamePaidOn">Дата выплаты</label><input id="gamePaidOn" type="date" value="${current.today}" max="${current.today}">`;
+  const ok = await dialog({ title: 'Отметить выплату', body, buttons: [{ text: 'Отмена', value: false }, { text: 'Отметить', value: true, cls: 'primary' }] });
+  if (ok && await saveGameSettlement('paid', current, { authorId: author.id, paidOn: body.querySelector('input').value })) toast('Выплата отмечена');
 };
 
 const FLOW = {
