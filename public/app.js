@@ -4,6 +4,15 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const fmt = (n) => Math.round(n).toLocaleString('ru-RU');
+  function boardScore(score, unit) {
+    const value = Math.abs(score);
+    if (unit === 'seconds' || unit === 'duration') {
+      return `${fmt(Math.floor(value / 60))}:${String(value % 60).padStart(2, '0')}`;
+    }
+    if (unit === 'moves' || unit === 'attempts') return fmt(value);
+    if (unit === 'metres') return `${fmt(value)} м`;
+    return fmt(score);
+  }
 
   // Без картинки у игры — первая буква названия на цветном фоне (эмодзи на сайте не используем).
   const letterOf = (g) => esc((String(g.title || '?').trim()[0] || '?').toUpperCase());
@@ -651,7 +660,7 @@
   const matches = (g, q) => !q || norm(`${g.title} ${g.genre} ${g.author} ${(g.tags || []).join(' ')} ${g.short_description || ''} ${g.description || ''}`).includes(norm(q));
 
   window.Igr = {
-    $, esc, fmt, me, goal, safeNext, slugify, gameUrl, catUrl, devUrl, homeUrl, withParam, config, fillSite, fromApi, loadCatalog, rating, isNew, cardHTML, miniHTML, coverHTML, iconHTML, initHeader,
+    $, esc, fmt, boardScore, me, goal, safeNext, slugify, gameUrl, catUrl, devUrl, homeUrl, withParam, config, fillSite, fromApi, loadCatalog, rating, isNew, cardHTML, miniHTML, coverHTML, iconHTML, initHeader,
     toast, matches, THUMB_SVG, COIN_SVG, plural, coinsText, setCoins, dialog, avatarHTML, nameHTML, nameIconHTML, timeLeft, invited, landingInvite, shareHTML, checkNews, medalHTML, loadTasks, taskHTML, taskIcon: TG_SVG,
   };
 })();

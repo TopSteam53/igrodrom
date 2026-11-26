@@ -412,8 +412,8 @@ async function loadBoard(name = boardName) {
     $('lbPanel').classList.remove('hidden');
     $('lbBoards').classList.toggle('hidden', r.boards.length < 2);
     $('lbBoards').innerHTML = r.boards.map((b) =>
-      `<button class="tab ${b.board === r.board ? 'on' : ''}" role="tab" aria-selected="${b.board === r.board}" data-board="${esc(b.board)}">${esc(b.board)}</button>`).join('');
-    const row = (e) => `<li class="${e.me ? 'me' : ''}"><span class="r">${e.rank}</span><span class="n">${Igr.avatarHTML(e, 24)}${Igr.nameHTML(e)}</span><span class="s">${fmt(e.score)}</span></li>`;
+      `<button class="tab ${b.board === r.board ? 'on' : ''}" role="tab" aria-selected="${b.board === r.board}" data-board="${esc(b.board)}">${esc(b.label || b.board)}</button>`).join('');
+    const row = (e) => `<li class="${e.me ? 'me' : ''}"><span class="r">${e.rank}</span><span class="n">${Igr.avatarHTML(e, 24)}${Igr.nameHTML(e)}</span><span class="s">${Igr.boardScore(e.score, r.unit)}</span></li>`;
     const mine = r.me && r.me.rank > r.entries.length ? r.around.filter((e) => e.rank > r.entries.length) : [];
     $('lb').innerHTML = r.entries.map(row).join('') +
       (mine.length ? `${mine[0].rank > r.entries.length + 1 ? '<li class="lb-gap" aria-hidden="true">…</li>' : ''}${mine.map(row).join('')}` : '');

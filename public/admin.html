@@ -213,10 +213,9 @@
         <label for="tGame">Игра</label>
         <select id="tGame" required></select>
         <label for="tBoard">Таблица рекордов</label>
-        <input id="tBoard" list="tBoards" value="main" maxlength="40" required>
-        <datalist id="tBoards"></datalist>
+        <select id="tBoard" required></select>
         <p class="mut" id="tBoardHint" style="margin:6px 0 0"></p>
-        <button class="btn primary" style="margin-top:14px">Назначить</button>
+        <button class="btn primary" type="submit" id="tSubmit" style="margin-top:14px">Назначить</button>
         <div class="err-text" id="tErr"></div>
       </form>
       <h2 class="adm-sub">Прошлые недели</h2>
@@ -1077,7 +1076,7 @@ $('payTable').onclick = (e) => { const tr = e.target.closest('[data-user]'); if 
 // ---------- турнир недели ----------
 let tGames = [];
 const weekLabel = (w) => new Date(`${w}T12:00:00Z`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-const winnersLine = (list) => list.map((w) => `${w.place}. ${esc(w.name)}, ${fmt(w.score)}`).join('; ');
+const winnersLine = (list, unit) => list.map((w) => `${w.place}. ${esc(w.name)}, ${Igr.boardScore(w.score, unit)}`).join('; ');
 async function loadTournament() {
   const d = await api('GET', '/api/admin/tournaments');
   tGames = d.games;
@@ -1088,32 +1087,36 @@ async function loadTournament() {
     const boards = t ? (d.games.find((g) => g.id === t.game.id)?.boards || []) : [];
     const wrong = t && boards.length && !boards.some((b) => b.board === t.board);
     return `<div class="row"><div class="t"><b>${label}: с ${weekLabel(p.week)}</b>
-      <span class="facts-line">${t ? `<span>${esc(t.game.title)}, таблица ${esc(t.board)}</span><span>участников: ${fmt(t.total)}</span>
-        ${t.top.length ? `<span>сейчас: ${t.top.map((e) => `${e.rank}. ${esc(e.name)}, ${fmt(e.score)}`).join('; ')}</span>` : ''}`
+      <span class="facts-line">${t ? `<span>${esc(t.game.title)}, ${esc(t.label || t.board)}</span><span>участников: ${fmt(t.total)}</span>
+        ${t.top.length ? `<span>сейчас: ${t.top.map((e) => `${e.rank}. ${esc(e.name)}, ${Igr.boardScore(e.score, t.unit)}`).join('; ')}</span>` : ''}`
         : '<span>турнира нет</span>'}</span>
       ${wrong ? `<span class="err-text">В таблицу ${esc(t.board)} игра ничего не пишет, поэтому турнир пустой. Таблицы игры: ${boards.map((b) => esc(b.board)).join(', ')}.</span>` : ''}</div>
-      ${t ? `<div class="acts">${wrong ? boards.map((b) => `<button class="btn sm" data-tfix="${when}" data-game="${t.game.id}" data-board="${esc(b.board)}">Перевести на ${esc(b.board)}</button>`).join('') : ''}
+      ${t ? `<div class="acts">${wrong ? boards.map((b) => `<button class="btn sm" data-tfix="${when}" data-game="${t.game.id}" data-board="${esc(b.board)}">Перевести на ${esc(b.label || b.board)}</button>`).join('') : ''}
         <button class="btn bad sm" data-tclear="${p.week}">Отменить</button></div>` : ''}</div>`;
   };
   $('tPlan').innerHTML = plan('Текущая неделя', d.current, 'current') + plan('Следующая неделя', d.next, 'next');
-  const sel = $('tGame').value;
-  $('tGame').innerHTML = d.games.map((g) => `<option value="${g.id}">${esc(g.title)}</option>`).join('');
+  const sel = $('tGame').value || d.current.tournament?.game.id;
+  $('tGame').innerHTML = d.games.map((g) => `<option value="${g.id}">${esc(g.title)}${g.boards.length ? '' : ' (нужна таблица рекордов)'}</option>`).join('');
   if (sel && d.games.some((g) => g.id === sel)) $('tGame').value = sel;
   fillBoards();
   $('tPast').innerHTML = d.past.length ? d.past.map((p) => `<div class="row"><div class="t"><b>Неделя с ${weekLabel(p.week)}: ${esc(p.game_title)}</b>
-    <span class="facts-line"><span>таблица ${esc(p.board)}</span><span>участников: ${fmt(p.total)}</span>
-    <span>${p.winners.length ? winnersLine(p.winners) : 'без участников'}</span></span></div></div>`).join('')
+    <span class="facts-line"><span>${esc(p.label || p.board)}</span><span>участников: ${fmt(p.total)}</span>
+    <span>${p.winners.length ? winnersLine(p.winners, p.unit) : 'без участников'}</span></span></div></div>`).join('')
     : '<p class="mut">Турниров ещё не было.</p>';
 }
 // Таблицы рекордов выбранной игры: подсказка в поле и число игроков в каждой.
 function fillBoards() {
   const g = tGames.find((x) => x.id === $('tGame').value);
-  const boards = g ? g.boards : [];
-  $('tBoards').innerHTML = boards.map((b) => `<option value="${esc(b.board)}">`).join('');
-  if (boards.length && !boards.some((b) => b.board === $('tBoard').value)) $('tBoard').value = boards[0].board;
+  const boards = g?.boards || [];
+  const previous = $('tBoard').value;
+  $('tBoard').innerHTML = boards.map((b) =>
+    `<option value="${esc(b.board)}">${esc(b.label || b.board)} (${fmt(b.weekly_players || 0)} за неделю)</option>`).join('')
+    || '<option value="">Нет таблиц</option>';
+  if (boards.some((b) => b.board === previous)) $('tBoard').value = previous;
+  $('tBoard').disabled = $('tSubmit').disabled = !boards.length;
   $('tBoardHint').textContent = boards.length
-    ? `Таблицы игры: ${boards.map((b) => `${b.board} (${fmt(b.players)} ${Igr.plural(b.players, ['игрок', 'игрока', 'игроков'])})`).join(', ')}`
-    : 'У игры ещё нет рекордов: таблица появится, когда игра пришлёт первый результат. Обычно она называется main.';
+    ? 'Показано число игроков с результатом за текущую неделю.'
+    : g ? 'Таблица пока не подтверждена. Нужен результат из игры или обновление сборки.' : 'Нет опубликованных игр.';
 }
 $('tGame').onchange = fillBoards;
 $('tForm').onsubmit = async (e) => {

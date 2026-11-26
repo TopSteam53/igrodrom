@@ -40,8 +40,8 @@
 const { $, esc, fmt, avatarHTML, COIN_SVG } = Igr;
 const PLACE = ['Первое место', 'Второе место', 'Третье место'];
 const when = (t) => new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-const rowHTML = (e) => `<li class="${e.me ? 'me' : ''}"><span class="r">${e.rank}</span>
-  <span class="n">${avatarHTML(e, 24)}${Igr.nameHTML(e)}</span><span class="s">${fmt(e.score)}</span></li>`;
+const rowHTML = (e, unit) => `<li class="${e.me ? 'me' : ''}"><span class="r">${e.rank}</span>
+  <span class="n">${avatarHTML(e, 24)}${Igr.nameHTML(e)}</span><span class="s">${Igr.boardScore(e.score, unit)}</span></li>`;
 
 function renderCurrent(t, user) {
   if (!t) {
@@ -54,18 +54,18 @@ function renderCurrent(t, user) {
   let mine;
   if (!user) mine = `<a href="login.html?next=${encodeURIComponent('/tournament')}" style="color:var(--link)">Войдите</a>, чтобы участвовать: в зачёт идут только результаты игроков с аккаунтом.`;
   else if (!t.me) mine = 'Вашего результата пока нет. Сыграйте — лучший результат недели попадёт в таблицу сам.';
-  else if (t.me.rank > t.top.length) mine = `Вы на ${fmt(t.me.rank)}-м месте из ${fmt(t.total)}: ${fmt(t.me.score)}.`;
+  else if (t.me.rank > t.top.length) mine = `Вы на ${fmt(t.me.rank)}-м месте из ${fmt(t.total)}: ${Igr.boardScore(t.me.score, t.unit)}.`;
   else mine = `Вы на ${fmt(t.me.rank)}-м месте${t.me.rank <= 3 ? ' — пока в призах' : ''}.`;
   $('current').innerHTML = `
     <div class="tour-head">${Igr.iconHTML(g)}
       <div><h2>${esc(g.title)}</h2>
-      <p class="mut">До конца: ${Igr.timeLeft(t.ends_at - Date.now())}. Итоги — ${when(t.ends_at)}.${t.board !== 'main' ? ` Таблица «${esc(t.board)}».` : ''}</p></div>
+      <p class="mut">До конца: ${Igr.timeLeft(t.ends_at - Date.now())}. Итоги — ${when(t.ends_at)}.${t.label && t.label !== 'main' ? ` Зачёт «${esc(t.label)}».` : ''}</p></div>
       ${url ? `<a class="btn primary" href="${Igr.withParam(url, 'play=1')}">Играть</a>` : ''}
     </div>
     <div class="tour-cols">
       <div class="panel">
         <h3>Лучшие за неделю</h3>
-        ${t.top.length ? `<ol class="lb">${t.top.map(rowHTML).join('')}</ol>` : '<p class="tour-empty">Результатов пока нет — первый рекорд недели может быть вашим.</p>'}
+        ${t.top.length ? `<ol class="lb">${t.top.map((e) => rowHTML(e, t.unit)).join('')}</ol>` : '<p class="tour-empty">Результатов пока нет — первый рекорд недели может быть вашим.</p>'}
         <p class="mut tour-me">${mine}</p>
       </div>
       <div class="panel">
@@ -81,7 +81,7 @@ function renderPast(last) {
   $('pastTitle').textContent = `Итоги недели с ${new Date(`${last.week}T12:00:00Z`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' })}`;
   $('past').innerHTML = `<p class="mut" style="margin:0 0 8px">${esc(last.game_title)}, участников: ${fmt(last.total)}</p>
     <ol class="lb">${last.winners.map((w) => `<li><span class="r">${w.place}</span>
-      <span class="n">${avatarHTML(w, 24)}${Igr.nameHTML(w)}</span><span class="s">${fmt(w.score)}</span></li>`).join('')}</ol>`;
+      <span class="n">${avatarHTML(w, 24)}${Igr.nameHTML(w)}</span><span class="s">${Igr.boardScore(w.score, last.unit)}</span></li>`).join('')}</ol>`;
   $('pastSec').classList.remove('hidden');
 }
 
