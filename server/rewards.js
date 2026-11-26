@@ -7,6 +7,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { avatarUrl } from './avatars.js';
 import { lookOf, LOOK_COLS, INVITE_ITEMS, ITEMS } from './shop.js';
 import { sha256 } from './auth.js';
+import { availableBoards, BLOCK_PUZZLE_ID, describeBoard } from './game-boards.js';
 
 // Серия входов: день 1…7, потом круг повторяется, а счётчик дней подряд растёт дальше.
 export const STREAK_COINS = [5, 6, 7, 8, 10, 12, 20];
@@ -87,6 +88,17 @@ export function migrateRewards(db) {
       PRIMARY KEY (week, user_id)
     );
     CREATE INDEX IF NOT EXISTS tournament_rank ON tournament_scores(week, score DESC, at);
+
+    -- Учитываем лучший результат каждой недели даже до назначения турнира.
+    CREATE TABLE IF NOT EXISTS leaderboard_weekly (
+      week TEXT NOT NULL,
+      game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+      board TEXT NOT NULL,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      score INTEGER NOT NULL,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (week, game_id, board, user_id)
+    );
 
     -- Приглашения: кто кого позвал. status: pending — друг ещё не засчитан (сыграл меньше чем в INVITE_GAMES игр),
     -- rewarded — награды выданы, refused — без награды (лимит приглашений или пригласивший заблокирован).
@@ -179,13 +191,30 @@ export function createRewards({
                                  board = excluded.board, created_by = excluded.created_by, created_at = excluded.created_at`),
     dropTournament: db.prepare('DELETE FROM tournaments WHERE week = ?'),
     dropScores: db.prepare('DELETE FROM tournament_scores WHERE week = ?'),
+    repairBlockPuzzle: db.prepare(`UPDATE tournaments SET board = 'points'
+      WHERE game_id = ? AND board = 'main' AND week >= ? AND settled_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM tournament_scores s WHERE s.week = tournaments.week)`),
+    weeklyUpsert: db.prepare(`INSERT INTO leaderboard_weekly (week, game_id, board, user_id, score, at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (week, game_id, board, user_id) DO UPDATE SET score = excluded.score, at = excluded.at
+      WHERE excluded.score > leaderboard_weekly.score`),
     // Лучший результат побеждает, при равенстве — тот, кто показал его раньше.
     tUpsert: db.prepare(`INSERT INTO tournament_scores (week, user_id, score, at) VALUES (?, ?, ?, ?)
                          ON CONFLICT (week, user_id) DO UPDATE SET score = excluded.score, at = excluded.at
                          WHERE excluded.score > tournament_scores.score`),
-    // Начали турнир посреди недели: рекорды, поставленные с понедельника, уже в зачёте.
-    tSeed: db.prepare(`INSERT OR IGNORE INTO tournament_scores (week, user_id, score, at)
-                       SELECT ?, user_id, score, updated_at FROM leaderboard_scores WHERE game_id = ? AND board = ? AND updated_at >= ?`),
+    // Начали турнир посреди недели: учитываем и записи, сделанные до появления недельного учёта.
+    tSeed: db.prepare(`WITH scores AS (
+      SELECT user_id, score, at FROM leaderboard_weekly WHERE week = :week AND game_id = :game AND board = :board
+      UNION ALL
+      SELECT user_id, score, updated_at FROM leaderboard_scores
+      WHERE game_id = :game AND board = :board AND updated_at >= :start AND updated_at < :end
+    ), ranked AS (
+      SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY score DESC, at) AS n FROM scores
+    )
+    INSERT INTO tournament_scores (week, user_id, score, at)
+    SELECT :week, user_id, score, at FROM ranked WHERE n = 1
+    ON CONFLICT (week, user_id) DO UPDATE SET score = excluded.score, at = excluded.at
+      WHERE (excluded.score > tournament_scores.score)
+         OR (excluded.score = tournament_scores.score AND excluded.at < tournament_scores.at)`),
     tTop: db.prepare(`SELECT s.user_id, s.score, s.at, s.place, u.name, u.avatar, ${LOOK_COLS} FROM tournament_scores s JOIN users u ON u.id = s.user_id
                       WHERE s.week = ? AND u.blocked_at IS NULL ORDER BY s.score DESC, s.at ASC LIMIT ?`),
     tMine: db.prepare('SELECT score, at FROM tournament_scores WHERE week = ? AND user_id = ?'),
@@ -201,6 +230,13 @@ export function createRewards({
     gameBoards: db.prepare('SELECT board, COUNT(*) AS players FROM leaderboard_scores WHERE game_id = ? GROUP BY board ORDER BY players DESC'),
     boards: db.prepare(`SELECT s.game_id, s.board, COUNT(*) AS players FROM leaderboard_scores s JOIN games g ON g.id = s.game_id
                         WHERE g.status = 'approved' GROUP BY s.game_id, s.board ORDER BY players DESC`),
+    weeklyBoards: db.prepare(`WITH weekly AS (
+      SELECT game_id, board, user_id FROM leaderboard_weekly WHERE week = ?
+      UNION
+      SELECT game_id, board, user_id FROM leaderboard_scores WHERE updated_at >= ? AND updated_at < ?
+    )
+    SELECT w.game_id, w.board, COUNT(*) AS players FROM weekly w JOIN users u ON u.id = w.user_id
+    WHERE u.blocked_at IS NULL GROUP BY w.game_id, w.board`),
     // приглашения
     code: db.prepare('SELECT invite_code FROM users WHERE id = ?'),
     setCode: db.prepare('UPDATE users SET invite_code = ? WHERE id = ? AND invite_code IS NULL'),
@@ -276,6 +312,7 @@ export function createRewards({
     const utc = Date.parse(`${day}T00:00:00Z`);
     return utc - zoneOffset(utc - zoneOffset(utc));
   }
+  q.repairBlockPuzzle.run(BLOCK_PUZZLE_ID, weekOf(now()));
 
   // ---------- серия входов ----------
   const streakCoins = (n) => STREAK_COINS[(n - 1) % STREAK_COINS.length];
@@ -366,10 +403,17 @@ export function createRewards({
   }
 
   // Результат из таблицы рекордов игры: если на этой неделе турнир по ней, он идёт и в зачёт турнира.
-  function onScore(gameId, board, userId, score) {
-    const t = q.tournament.get(weekOf(now()));
-    if (t && t.game_id === gameId && t.board === board) q.tUpsert.run(t.week, userId, score, now());
+  function onScore(gameId, board, userId, score, recordPersonal) {
+    const at = now(), week = weekOf(at);
+    const changes = tx(() => {
+      const result = recordPersonal(at);
+      q.weeklyUpsert.run(week, gameId, board, userId, score, at);
+      const t = q.tournament.get(week);
+      if (t && t.game_id === gameId && t.board === board) q.tUpsert.run(t.week, userId, score, at);
+      return result;
+    });
     checkAchievements(userId);
+    return changes;
   }
 
   const entry = (r, i, user) => ({ rank: i + 1, name: r.name, avatar: avatarUrl(r.avatar), ...lookOf(r), score: r.score, me: !!user && r.user_id === user.id });
@@ -378,7 +422,7 @@ export function createRewards({
     const g = q.game.get(t.game_id);
     const mine = user ? q.tMine.get(t.week, user.id) : null;
     return {
-      week: t.week, starts_at: midnight(t.week), ends_at: midnight(addDays(t.week, 7)), board: t.board,
+      week: t.week, starts_at: midnight(t.week), ends_at: midnight(addDays(t.week, 7)), ...describeBoard(t.game_id, t.board),
       game: g && g.status === 'approved'
         ? { id: g.id, slug: g.slug, title: g.title, genre: g.genre, cover: g.cover, icon: g.icon }
         : { id: t.game_id, slug: null, title: t.game_title },
@@ -390,7 +434,7 @@ export function createRewards({
   }
 
   const resultsView = (t) => ({
-    week: t.week, game_id: t.game_id, game_title: t.game_title, board: t.board, settled_at: t.settled_at,
+    week: t.week, game_id: t.game_id, game_title: t.game_title, ...describeBoard(t.game_id, t.board), settled_at: t.settled_at,
     total: q.tCount.get(t.week).n,
     winners: q.winners.all(t.week).map((w) => ({ place: w.place, name: w.name, avatar: avatarUrl(w.avatar), ...lookOf(w), score: w.score })),
   });
@@ -414,6 +458,8 @@ export function createRewards({
       if (!boards.has(b.game_id)) boards.set(b.game_id, []);
       boards.get(b.game_id).push({ board: b.board, players: b.players });
     }
+    const weekly = new Map(q.weeklyBoards.all(current, midnight(current), midnight(next))
+      .map((b) => [`${b.game_id}:${b.board}`, b.players]));
     const plan = (week) => {
       const t = q.tournament.get(week);
       return { week, starts_at: midnight(week), ends_at: midnight(addDays(week, 7)), tournament: t ? tournamentView(t, null, 3) : null };
@@ -421,7 +467,11 @@ export function createRewards({
     send(res, 200, {
       current: plan(current), next: plan(next),
       past: q.lastSettled.all(12).map(resultsView),
-      games: q.games.all().map((g) => ({ ...g, boards: boards.get(g.id) || [] })),
+      games: q.games.all().map((g) => ({
+        ...g,
+        boards: availableBoards(g.id, boards.get(g.id) || [])
+          .map((b) => ({ ...b, weekly_players: weekly.get(`${g.id}:${b.board}`) || 0 })),
+      })),
       prizes: TOURNAMENT_PRIZES,
     });
   }
@@ -434,11 +484,11 @@ export function createRewards({
     if (!week) throw new HttpError(400, 'when: current или next');
     const game = typeof gameId === 'string' ? q.game.get(gameId) : null;
     if (!game || game.status !== 'approved') throw new HttpError(404, 'Игра не найдена');
-    const board = String(rawBoard ?? 'main').trim() || 'main';
+    const have = availableBoards(game.id, q.gameBoards.all(game.id));
+    if (!have.length) throw new HttpError(400, 'Игра пока не отправляет результаты. Для турнира нужна таблица рекордов.');
+    const board = String(rawBoard ?? '').trim() || have[0].board;
     if (!BOARD_RE.test(board)) throw new HttpError(400, 'Имя таблицы: латиница, цифры, «_», «-», «.», до 40 символов');
-    // У игры уже есть таблицы, а выбрана другая — турнир остался бы пустым (так было с «Перекупом»: main вместо rich).
-    const have = q.gameBoards.all(game.id);
-    if (have.length && !have.some((b) => b.board === board)) {
+    if (!have.some((b) => b.board === board)) {
       throw new HttpError(400, `У игры нет таблицы «${board}». Есть: ${have.map((b) => b.board).join(', ')}`);
     }
     const old = q.tournament.get(week);
@@ -446,7 +496,7 @@ export function createRewards({
       // Сменили игру или таблицу — прежние результаты недели не в счёт.
       if (old && (old.game_id !== game.id || old.board !== board)) q.dropScores.run(week);
       q.setTournament.run(week, game.id, game.title, board, owner.id, now());
-      if (week === current) q.tSeed.run(week, game.id, board, midnight(week));
+      if (week === current) q.tSeed.run({ week, game: game.id, board, start: midnight(week), end: midnight(addDays(week, 7)) });
     });
     logAction(owner, 'tournament.set', week, `${game.title}, таблица ${board}`);
     send(res, 200, { tournament: tournamentView(q.tournament.get(week), null, 3) });

@@ -15,6 +15,7 @@ import { createGameDev, migrateGameMeta, metaView } from './gamedev.js';
 import { createDevRef } from './devref.js';
 import { createAdmin, migrateAdmin } from './admin.js';
 import { createRewards, migrateRewards } from './rewards.js';
+import { describeBoard } from './game-boards.js';
 import { createSupport, migrateSupport } from './support.js';
 import { createShop, migrateShop, LOOK_COLS } from './shop.js';
 import { createPartners, migratePartners } from './partners.js';
@@ -1124,7 +1125,8 @@ export function createApp({
       near = [...above, mine, ...below].map((r) => lbEntry(id, board, r, user));
     }
     send(res, 200, {
-      board, boards, total: q.lbCount.get(id, board).n,
+      ...describeBoard(id, board), boards: boards.map((row) => ({ ...describeBoard(id, row.board), players: row.players })),
+      total: q.lbCount.get(id, board).n,
       entries, around: near, me: mine ? lbEntry(id, board, mine, user) : null,
     });
   }
@@ -1139,12 +1141,15 @@ export function createApp({
     const extra = body.extra == null ? '' : String(body.extra);
     if (!BOARD_RE.test(board)) throw new HttpError(400, 'Имя таблицы: латиница, цифры, «_», «-», «.», до 40 символов');
     if (!Number.isSafeInteger(score) || Math.abs(score) > MAX_SCORE) throw new HttpError(400, 'score — целое число');
+    if (['seconds', 'moves', 'attempts'].includes(describeBoard(id, board).unit) && score >= 0) {
+      throw new HttpError(400, 'Для таблицы, где меньше лучше, score должен быть отрицательным');
+    }
     if (extra.length > 128) throw new HttpError(400, 'extra: до 128 символов');
     const key = `${user.id}|${id}`;
     if (scoreLimiter.blocked(key)) throw new HttpError(429, 'Слишком часто');
     scoreLimiter.fail(key);
-    const { changes } = q.lbUpsert.run(id, board, user.id, score, extra, now());
-    rewards.onScore(id, board, user.id, score); // турнир недели и достижения за рекорды
+    const { changes } = rewards.onScore(id, board, user.id, score,
+      (at) => q.lbUpsert.run(id, board, user.id, score, extra, at));
     send(res, 200, { improved: changes > 0, entry: lbEntry(id, board, q.lbMine.get(id, board, user.id), user) });
   }
 

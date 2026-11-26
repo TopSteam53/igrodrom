@@ -166,8 +166,13 @@ test('турнир недели: зачёт только по выбранной
   assert.equal((await a('GET', '/api/tournament')).data.tournament, null);
 
   // Рекорд, поставленный с понедельника до объявления турнира, тоже в зачёте.
+  clock = Date.parse('2026-04-05T20:50:00Z');
+  await x('POST', `/api/games/${gameId}/leaderboard`, { score: 700 });
+  clock = Date.parse('2026-04-06T09:00:00Z');
   clock += 3600e3;
-  await x('POST', `/api/games/${gameId}/leaderboard`, { score: 70 });
+  const weekly = await x('POST', `/api/games/${gameId}/leaderboard`, { score: 70 });
+  assert.equal(weekly.data.entry.score, 700, 'личный рекорд прошлой недели остаётся');
+  assert.equal(weekly.data.improved, false);
 
   assert.equal((await a('POST', '/api/admin/tournaments', { when: 'current', game_id: gameId, board: 'main' })).status, 403);
   assert.equal((await owner('POST', '/api/admin/tournaments', { when: 'вчера', game_id: gameId })).status, 400);
@@ -211,6 +216,7 @@ test('турнир недели: зачёт только по выбранной
   assert.equal((await owner('POST', '/api/admin/tournaments', { when: 'next', game_id: otherId })).status, 200);
   let adm = (await owner('GET', '/api/admin/tournaments')).data;
   assert.equal(adm.current.tournament.game.id, gameId);
+  assert.equal(adm.games.find((g) => g.id === gameId).boards.find((b) => b.board === 'main').weekly_players, 5);
   assert.equal(adm.next.week, '2026-04-13');
   assert.equal(adm.next.tournament.game.id, otherId);
   assert.equal((await owner('DELETE', '/api/admin/tournaments/2026-04-13')).status, 200);
