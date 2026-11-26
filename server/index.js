@@ -38,6 +38,8 @@ const server = createApp({
   officialGamesOwnerId: process.env.OFFICIAL_GAMES_OWNER_ID,
   gamejamEnabled: process.env.GAMEJAM_ENABLED === '1',
   ads: adsFromEnv(process.env),
+  yandexStatsToken: (process.env.YANDEX_STATS_TOKEN || '').trim(),
+  yandexStatsRevenueField: (process.env.YANDEX_STATS_REVENUE_FIELD || '').trim(),
   site: siteFromEnv(process.env),
   mailer: mailerFromEnv(process.env),
   // Адрес сайта для ссылок в письмах. Берём из настроек, а не из запроса: заголовок Host можно подделать.

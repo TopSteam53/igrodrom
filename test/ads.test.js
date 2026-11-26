@@ -158,6 +158,105 @@ test('активность по рекламе учитывается по ме�
   assert.equal((await fetch(`${report}?month=2026-13`, { headers })).status, 400);
 });
 
+test('отчёт РСЯ, доля авторов, закрытие месяца и отметка о выплате', async () => {
+  const block = 'R-A-123-1';
+  const home = 'R-A-123-2';
+  const token = 'test-statistics-token';
+  let points = [];
+  let reportError = false;
+  let pagesFetched = 0;
+  const fetchImpl = async (url, options) => {
+    assert.equal(url.origin, 'https://partner.yandex.ru');
+    assert.equal(options.headers.Authorization, `OAuth ${token}`);
+    if (url.pathname.endsWith('/tree.json')) {
+      return Response.json({ result: 'ok', data: { tree: [{ id: 'payment',
+        entity_fields: [{ id: 'tag_id' }, { id: 'complex_block_id' }],
+        fields: [{ id: 'shows' }, { id: 'test_reward', title: 'Вознаграждение партнёра' }],
+      }] } });
+    }
+    const params = url.searchParams;
+    assert.equal(params.get('currency'), 'RUB');
+    assert.equal(params.get('vat'), 'false');
+    assert.deepEqual(JSON.parse(params.get('filter')), ['page_id', 'IN', ['123']]);
+    assert.deepEqual(params.getAll('entity_field'), ['tag_id', 'complex_block_id']);
+    assert.deepEqual(params.getAll('field'), ['test_reward', 'shows']);
+    assert.ok(['2026-10-31', '2026-11-26'].includes(params.getAll('period')[1]));
+    if (reportError) return new Response('', { status: 403 });
+    pagesFetched++;
+    const { offset } = JSON.parse(params.get('limits'));
+    return Response.json({ result: 'ok', data: {
+      measures: { test_reward: { type: 'number' }, shows: { type: 'number' } },
+      points: offset === 0 ? points.slice(0, 2) : points.slice(2),
+      is_last_page: offset > 0,
+    } });
+  };
+  const { base } = await start({ ADS_BANNER: 'yandex', ADS_YANDEX_BANNER: block, ADS_YANDEX_HOME_BANNER: home }, {
+    now: () => Date.parse('2026-11-26T11:00:00+03:00'), adminEmails: ['owner@test.ru'], fetchImpl, yandexStatsToken: token,
+  });
+  const register = async (email, name) => {
+    const response = await post(`${base}/api/register`, { email, password: 'test-password', name });
+    assert.equal(response.status, 201);
+    return { cookie: response.headers.getSetCookie()[0].split(';')[0] };
+  };
+  const owner = await register('owner@test.ru', 'Владелец');
+  const dev = await register('dev@test.ru', 'Автор');
+  const { user } = await (await fetch(`${base}/api/me`, { headers: dev })).json();
+  await post(`${base}/api/developer/application`, { studio: 'Автор', about: 'Делаю браузерные игры.', contact: '@author' }, dev);
+  assert.equal((await post(`${base}/api/admin/developers/${user.id}`, { action: 'approve' }, owner)).status, 200);
+  const publish = async (title) => {
+    const url = `${base}/api/games?${new URLSearchParams({ title, genre: 'Аркады' })}`;
+    const response = await fetch(url, { method: 'POST', headers: { ...dev, 'content-type': 'text/html' }, body: '<html></html>' });
+    assert.equal(response.status, 201);
+    const { game } = await response.json();
+    assert.equal((await post(`${base}/api/admin/games/${game.id}`, { action: 'approve' }, owner)).status, 200);
+    return game;
+  };
+  const games = (await (await fetch(`${base}/api/games`)).json()).games;
+  const studio = games.find((game) => game.slug === 'ogonek');
+  const sliceOf = async (game) => (await (await fetch(`${base}/api/games/${game.id}`)).json()).game.ad_stat_id;
+  const first = await sliceOf(await publish('Первая игра'));
+  const second = await sliceOf(await publish('Вторая игра'));
+  const point = (statId, revenue, blockId = block) => ({
+    dimensions: { tag_id: String(statId), complex_block_id: blockId },
+    measures: [{ test_reward: revenue, shows: 30 }],
+  });
+  points = [point(first, '20.109'), point(second, 10), point(await sliceOf(studio), 40), point(0, 4), point(first, 99, home)];
+
+  const endpoint = `${base}/api/admin/game-ad-settlement`;
+  const october = '?month=2026-10';
+  assert.equal((await fetch(endpoint)).status, 401);
+  assert.equal((await fetch(endpoint, { headers: dev })).status, 403);
+  assert.equal((await post(endpoint + '/import' + october, {}, dev)).status, 403);
+  const current = await (await post(endpoint + '/import', {}, owner)).json();
+  assert.equal(current.canClose, false);
+  assert.equal(current.report.through, '2026-11-26');
+  const loaded = await (await post(endpoint + '/import' + october, {}, owner)).json();
+  assert.equal(pagesFetched, 4);
+  assert.equal(loaded.canClose, true);
+  assert.equal(loaded.report.through, '2026-10-31');
+  assert.equal(loaded.report.authorPercent, 70);
+  assert.deepEqual(
+    [loaded.report.total, loaded.report.due, loaded.report.gamely, loaded.report.unassigned],
+    [7411, 2108, 4903, 400],
+  );
+  assert.deepEqual(loaded.report.authors, [{ id: user.id, name: 'Автор', due: 2108, paidOn: null }]);
+
+  reportError = true;
+  const rejected = await post(endpoint + '/import' + october, {}, owner);
+  assert.equal(rejected.status, 502);
+  assert.ok(!(await rejected.text()).includes(token));
+  const previous = await (await fetch(endpoint + october, { headers: owner })).json();
+  assert.deepEqual(previous, loaded);
+  assert.equal((await post(endpoint + '/paid' + october, { authorId: user.id, paidOn: '2026-11-25' }, owner)).status, 409);
+  assert.equal((await post(endpoint + '/close' + october, { revision: 999 }, owner)).status, 409);
+  assert.equal((await post(endpoint + '/close' + october, { revision: loaded.revision }, owner)).status, 200);
+  assert.equal((await post(endpoint + '/import' + october, {}, owner)).status, 409);
+  assert.equal((await post(endpoint + '/paid' + october, { authorId: user.id, paidOn: '2026-11-30' }, owner)).status, 400);
+  const paid = (paidOn) => post(endpoint + '/paid' + october, { authorId: user.id, paidOn }, owner).then((result) => result.json());
+  assert.equal((await paid('2026-11-25')).report.authors[0].paidOn, '2026-11-25');
+  assert.equal((await paid('2026-11-26')).report.authors[0].paidOn, '2026-11-25');
+});
+
 // ---------- площадка и игра: пауза на время рекламы ----------
 function fakeWindow() {
   const listeners = new Set();
