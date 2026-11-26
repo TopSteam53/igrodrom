@@ -704,6 +704,11 @@ pre.code code{background:none;border:0;padding:0;font-size:inherit;color:inherit
 .mono{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 .pager{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:14px}
 .modal-card:has(.user-card){width:min(720px,94vw);max-width:none;max-height:90vh;overflow:auto}
+.modal-card:has(.game-developer-card){width:min(860px,100%);max-height:90dvh;overflow:auto}
+.game-developer-card .kpi{background:var(--paper);padding:12px}
+.game-developer-card .kpi b{font-size:clamp(16px,2vw,24px);overflow-wrap:anywhere}
+.game-developer-card h4{margin:16px 0 8px}
+.game-developer-search{display:block;max-width:340px;margin:4px 0 12px}
 .user-card h3{font-size:16px;margin:18px 0 8px}
 .u-head{display:flex;gap:14px;align-items:center;margin-bottom:12px}
 .u-name{font:700 20px/1.2 var(--display)}

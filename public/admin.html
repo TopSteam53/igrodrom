@@ -326,13 +326,17 @@
               <tbody id="gameSettlementGames"></tbody>
             </table>
           </div>
-          <h3>Выплаты за месяц</h3>
-          <div class="panel table-panel" tabindex="0" role="region" aria-label="Выплаты авторам">
-            <table class="tbl">
-              <thead><tr><th scope="col">Автор</th><th scope="col" class="n">Сумма</th><th scope="col">Статус</th></tr></thead>
-              <tbody id="gameSettlementAuthors"></tbody>
-            </table>
-          </div>
+        </div>
+      </section>
+      <section class="sec" aria-labelledby="gameDevelopersHeading">
+        <div class="sec-head"><h2 id="gameDevelopersHeading">Разработчики</h2></div>
+        <label for="gameDeveloperSearch">Найти разработчика</label>
+        <input id="gameDeveloperSearch" class="game-developer-search" type="search" placeholder="Имя или ID">
+        <div class="panel table-panel" tabindex="0" role="region" aria-label="Разработчики и выплаты за месяц">
+          <table class="tbl">
+            <thead><tr><th scope="col">Автор</th><th scope="col" class="n">Игр</th><th scope="col" class="n">Доля автора</th><th scope="col">Статус</th></tr></thead>
+            <tbody id="gameSettlementAuthors"></tbody>
+          </table>
         </div>
       </section>
       <div class="sec-head"><h2>Активность на страницах игр</h2></div>
@@ -473,6 +477,26 @@ const settlementPath = '/api/admin/game-ad-settlement';
 const centsToRub = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' });
 const settlementRub = (cents) => centsToRub.format(cents / 100);
 
+function gameDeveloperStatus(author, current) {
+  if (author.paidOn) return `Выплачено ${author.paidOn}`;
+  if (!author.due) return 'Нет начислений';
+  return current.closedAt ? 'К выплате' : 'Предварительно';
+}
+
+function renderGameDevelopers() {
+  const developers = gameSettlement?.developers || [];
+  const query = $('gameDeveloperSearch').value.trim().toLocaleLowerCase('ru');
+  const matches = developers.filter((author) =>
+    author.name.toLocaleLowerCase('ru').includes(query) || (query && String(author.id) === query));
+  $('gameSettlementAuthors').innerHTML = matches.map((author) => `<tr>
+    <td><button class="btn sm" type="button" data-developer-card="${author.id}">${esc(author.name)}</button>
+      <small class="mut">ID ${author.id}</small></td>
+    <td class="n">${fmt(author.games.length)}</td><td class="n">${settlementRub(author.due)}</td>
+    <td>${esc(gameDeveloperStatus(author, gameSettlement))}</td>
+  </tr>`).join('') || `<tr><td colspan="4" class="mut">${query ? 'Разработчики не найдены' : 'В списке пока нет разработчиков'}</td></tr>`;
+}
+$('gameDeveloperSearch').oninput = renderGameDevelopers;
+
 function renderGameSettlement(data) {
   gameSettlement = data;
   const { report, configured, closedAt, updatedAt, authorPercent } = data;
@@ -485,6 +509,7 @@ function renderGameSettlement(data) {
   $('gameSettlementClose').hidden = !data.canClose;
   $('gameSettlementClose').disabled = false;
   $('gameSettlementReport').hidden = !report;
+  renderGameDevelopers();
   if (!report) return;
   $('gameSettlementTotals').innerHTML = [
     kpi('Доход РСЯ', settlementRub(report.total)),
@@ -493,14 +518,11 @@ function renderGameSettlement(data) {
     kpi('Без привязки к автору', settlementRub(report.unassigned)),
   ].join('');
   $('gameSettlementGames').innerHTML = report.games.map((game) => `<tr>
-    <td><b>${esc(game.title)}</b></td><td>${esc(game.author)}</td><td>${game.statId}</td>
+    <td><b>${esc(game.title)}</b></td><td>${game.authorId
+      ? `<button class="btn sm" type="button" data-developer-card="${game.authorId}">${esc(game.author)}</button>`
+      : esc(game.author)}</td><td>${game.statId}</td>
     <td class="n">${fmt(game.shows)}</td><td class="n">${settlementRub(game.revenue)}</td><td class="n">${settlementRub(game.due)}</td>
   </tr>`).join('') || '<tr><td colspan="6" class="mut">В отчёте пока нет показов с ID игры.</td></tr>';
-  $('gameSettlementAuthors').innerHTML = report.authors.map((author) => `<tr>
-    <td><b>${esc(author.name)}</b></td><td class="n">${settlementRub(author.due)}</td>
-    <td>${author.paidOn ? `Выплачено ${esc(author.paidOn)}`
-      : closedAt ? `<button type="button" class="btn sm" data-author="${author.id}">Отметить выплату</button>` : 'Предварительно'}</td>
-  </tr>`).join('') || '<tr><td colspan="3" class="mut">За месяц нет начислений авторам.</td></tr>';
 }
 
 async function loadGameAds() {
@@ -559,17 +581,64 @@ $('gameSettlementClose').onclick = async () => {
   const ok = await dialog({ title: 'Закрыть расчёт за месяц?', body, buttons: [{ text: 'Отмена', value: false }, { text: 'Закрыть месяц', value: true, cls: 'primary' }] });
   if (ok && await saveGameSettlement('close', current, { revision: current.revision })) toast('Месяц закрыт');
 };
-$('gameSettlementAuthors').onclick = async (event) => {
-  const button = event.target.closest('[data-author]');
-  if (!button) return;
-  const current = gameSettlement;
-  const author = current.report.authors.find((item) => item.id === Number(button.dataset.author));
+async function markGameDeveloperPaid(author, current) {
   const body = document.createElement('div');
   body.innerHTML = `<p>${esc(author.name)}, ${settlementRub(author.due)}. Укажите дату уже проведённого перевода.</p>
     <label for="gamePaidOn">Дата выплаты</label><input id="gamePaidOn" type="date" value="${current.today}" max="${current.today}">`;
   const ok = await dialog({ title: 'Отметить выплату', body, buttons: [{ text: 'Отмена', value: false }, { text: 'Отметить', value: true, cls: 'primary' }] });
   if (ok && await saveGameSettlement('paid', current, { authorId: author.id, paidOn: body.querySelector('input').value })) toast('Выплата отмечена');
-};
+}
+
+async function openGameDeveloper(event) {
+  const button = event.target.closest('[data-developer-card]');
+  if (!button) return;
+  const current = gameSettlement;
+  const author = current.developers.find((item) => item.id === Number(button.dataset.developerCard));
+  if (!author) return;
+  await showGameDeveloper(author, current);
+}
+
+async function showGameDeveloper(author, current) {
+  const body = document.createElement('div');
+  body.className = 'game-developer-card';
+  const month = new Date(`${current.month}-01T12:00:00Z`).toLocaleDateString('ru', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const total = author.revenue === null ? 'Нет данных' : settlementRub(author.revenue);
+  body.innerHTML = `
+    <p class="mut">${esc(month)}, ID ${author.id}</p>
+    <div class="kpis">
+      ${kpi(author.incomplete ? 'Доход по привязанным играм' : 'Доход игр', total)}
+      ${kpi('Доля автора', settlementRub(author.due))}
+      ${kpi('Уже выплачено', settlementRub(author.paid))}
+      ${kpi('Осталось выплатить', settlementRub(author.remaining))}
+    </div>
+    <p><strong>${esc(gameDeveloperStatus(author, current))}</strong></p>
+    ${author.incomplete ? '<p class="mut">В сохранённом отчёте часть начислений зафиксирована только по автору.</p>' : ''}
+    <h4>Игры разработчика</h4>
+    <div class="panel table-panel" tabindex="0" role="region" aria-label="Доход по играм разработчика">
+      <table class="tbl"><thead><tr>
+        <th scope="col">Игра</th><th scope="col" class="n">Показы РСЯ</th>
+        <th scope="col" class="n">Доход без НДС</th><th scope="col" class="n">Доля автора</th>
+      </tr></thead><tbody>
+        ${author.games.map((game) => `<tr>
+          <td><b>${esc(game.title)}</b>${game.siteGame ? '<br><small class="mut">Игра Gamely</small>'
+            : game.status && game.status !== 'approved' ? `<br><small class="mut">${esc(STATUS[game.status] || game.status)}</small>` : ''}</td>
+          ${game.revenue === null ? '<td colspan="3" class="mut">Нет данных РСЯ по игре</td>'
+            : `<td class="n">${fmt(game.shows)}</td><td class="n">${settlementRub(game.revenue)}</td><td class="n">${settlementRub(game.due)}</td>`}
+        </tr>`).join('') || '<tr><td colspan="4" class="mut">У разработчика пока нет игр</td></tr>'}
+      </tbody></table>
+    </div>`;
+  const buttons = [{ text: 'Закрыть', value: false }];
+  if (current.closedAt && author.remaining > 0 && !author.paidOn) {
+    buttons.push({ text: 'Отметить выплату', value: true, cls: 'primary' });
+  }
+  if (await dialog({ title: author.name, body, buttons })) {
+    await markGameDeveloperPaid(author, current);
+    const updated = gameSettlement.developers.find((item) => item.id === author.id);
+    if (updated && gameSettlement.month === current.month) await showGameDeveloper(updated, gameSettlement);
+  }
+}
+$('gameSettlementAuthors').onclick = openGameDeveloper;
+$('gameSettlementGames').onclick = openGameDeveloper;
 
 const FLOW = {
   welcome: 'Подарок новичку', daily: 'Бонус за вход', grant: 'Выдал владелец', achievement: 'Достижения', tournament: 'Турнир недели',
