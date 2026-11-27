@@ -1571,7 +1571,9 @@ export function createApp({
       const dev = gamedev.studio(Number(mm[1]));
       return dev ? sendPage(req, res, '/developer.html', url, { dev, nested: true }) : pageNotFound(req, res);
     }
-    const moved = oldAddress(rel, url);
+    // Вебмастер запрашивает файл по полному имени и сверяет его содержимое.
+    const yandexVerification = /^\/yandex_[0-9a-f]{16}\.html$/.test(rel);
+    const moved = yandexVerification ? null : oldAddress(rel, url);
     if (moved) {
       res.writeHead(301, { Location: moved, 'Cache-Control': 'public, max-age=86400' });
       return res.end();
@@ -1584,7 +1586,7 @@ export function createApp({
     fs.stat(file, (err, st) => {
       if (err || !st.isFile() || rel === '/404.html') return pageNotFound(req, res);
       const ext = path.extname(file);
-      if (ext === '.html') return sendPage(req, res, rel, url);
+      if (ext === '.html' && !yandexVerification) return sendPage(req, res, rel, url);
       res.writeHead(200, pageHeaders(MIME[ext] || 'application/octet-stream'));
       if (req.method === 'HEAD') return res.end();
       fs.createReadStream(file).pipe(res);
