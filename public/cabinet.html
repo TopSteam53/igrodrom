@@ -26,6 +26,7 @@
   <nav class="cab-nav" id="cabNav" aria-label="Разделы кабинета">
     <button data-tab="games" class="on">Мои игры</button>
     <button data-tab="stats">Статистика</button>
+    <button data-tab="payouts">Доходы и выплаты</button>
     <button data-tab="studio">Студия</button>
     <button class="hidden" id="jamCabTab" data-tab="gamejam">Геймджем</button>
     <button data-tab="new" class="cab-new">+ Добавить игру</button>
@@ -64,6 +65,34 @@
     </div>
     <div class="panel table-panel"><table class="tbl" id="gameTable"></table></div>
     <p class="mut" id="estimateNote"></p>
+  </section>
+
+  <section class="cab-pane hidden ym-hide-content" id="tab-payouts">
+    <div class="panel">
+      <div class="stats-head">
+        <h2>Доходы и выплаты</h2>
+        <input id="payoutMonth" type="month" aria-label="Расчётный месяц">
+      </div>
+      <p class="mut" id="payoutStatementStatus" role="status"></p>
+      <div id="payoutStatement"></div>
+    </div>
+    <div class="panel narrow-left">
+      <h3>Перевод по СБП</h3>
+      <p class="mut">Владелец Gamely использует эти данные для ручного перевода. Реквизиты видны вам и владельцу сайта.</p>
+      <p id="payoutDetailsStatus" role="status"></p>
+      <form class="hidden" id="payoutForm" autocomplete="off">
+        <label for="payoutPhone">Телефон для СБП</label>
+        <input class="ym-disable-keys" id="payoutPhone" type="tel" placeholder="+7 900 000-00-00" maxlength="26" required>
+        <label for="payoutBank">Банк</label>
+        <input class="ym-disable-keys" id="payoutBank" type="text" minlength="2" maxlength="100" required>
+        <label for="payoutRecipient">Имя получателя как в банковском приложении</label>
+        <input class="ym-disable-keys" id="payoutRecipient" type="text" minlength="2" maxlength="100" required>
+        <div class="form-acts">
+          <button class="btn primary" type="submit" id="payoutSave">Сохранить реквизиты</button>
+          <button class="btn hidden" type="button" id="payoutRemove">Удалить реквизиты</button>
+        </div>
+      </form>
+    </div>
   </section>
 
   <section class="cab-pane hidden" id="tab-studio">
@@ -163,6 +192,10 @@ function openTab(name, entry = false) {
   document.querySelectorAll('#cabNav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.cab-pane').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${name}`));
   if (name === 'stats') loadStats();
+  if (name === 'payouts') {
+    loadPayoutStatement();
+    if ($('payoutForm').classList.contains('hidden')) loadPayoutDetails();
+  }
   jamFields.set(name === 'new' && entry);
   $('uploadTitle').textContent = entry ? 'Новая игра для геймджема' : 'Новая игра';
   if (name === 'gamejam') {
@@ -174,6 +207,91 @@ function openTab(name, entry = false) {
 }
 $('cabNav').onclick = (e) => { const b = e.target.closest('button'); if (b) { if (b.dataset.tab !== 'games') history.replaceState(null, '', location.pathname); openTab(b.dataset.tab); } };
 $('jamCabSubmit').onclick = () => openTab('new', true);
+
+// ---------- доходы и выплаты ----------
+const payoutPath = '/api/my/game-ad-settlement';
+const payoutDetailsPath = payoutPath + '/payout-details';
+const payoutRub = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' });
+const formatPayout = (amount) => payoutRub.format(amount / 100);
+let payoutRequest = 0;
+
+async function loadPayoutStatement() {
+  const attempt = ++payoutRequest;
+  const monthInput = $('payoutMonth');
+  const status = $('payoutStatementStatus');
+  const content = $('payoutStatement');
+  status.textContent = 'Загружаем начисления…';
+  content.replaceChildren();
+  try {
+    const query = monthInput.value ? `?month=${encodeURIComponent(monthInput.value)}` : '';
+    const { month, today, statement } = await api('GET', payoutPath + query);
+    if (attempt !== payoutRequest) return;
+    monthInput.max = today.slice(0, 7);
+    monthInput.value = month;
+    status.textContent = statement ? `Месяц закрыт ${date(statement.closedAt)}. Доля автора — ${statement.authorPercent}%.`
+      : 'Месяц ещё не закрыт. Начисления появятся после закрытия.';
+    if (!statement) return;
+    const state = statement.paidOn ? `Выплачено ${statement.paidOn.split('-').reverse().join('.')}`
+      : statement.due > 0 ? 'К выплате' : 'Нет начислений';
+    content.innerHTML = `
+      <div class="kpis">
+        <div class="kpi"><span>Начислено</span><b>${formatPayout(statement.due)}</b></div>
+        <div class="kpi"><span>Выплачено</span><b>${formatPayout(statement.paid)}</b></div>
+        <div class="kpi"><span>Статус</span><b>${esc(state)}</b></div>
+      </div>
+      ${statement.incomplete ? '<p class="mut">Часть суммы в отчёте указана только по автору.</p>' : ''}
+      ${statement.games.length ? `<div class="table-panel" tabindex="0" role="region" aria-label="Начисления по играм">
+        <table class="tbl"><thead><tr><th scope="col">Игра</th><th scope="col" class="n">Показы РСЯ</th>
+          <th scope="col" class="n">Доход игры</th><th scope="col" class="n">Ваше начисление</th></tr></thead>
+          <tbody>${statement.games.map((game) => `<tr><td>${esc(game.title)}</td><td class="n">${fmt(game.shows)}</td>
+            <td class="n">${formatPayout(game.revenue)}</td><td class="n">${formatPayout(game.due)}</td></tr>`).join('')}</tbody></table>
+      </div>` : '<p class="mut">В отчёте нет разбивки по вашим играм.</p>'}`;
+  } catch (error) {
+    if (attempt === payoutRequest) status.textContent = error.message || 'Не удалось загрузить начисления.';
+  }
+}
+$('payoutMonth').onchange = loadPayoutStatement;
+
+function showPayoutDetails({ available, details }, message) {
+  $('payoutForm').classList.toggle('hidden', !available);
+  $('payoutPhone').value = details?.phone ?? '';
+  $('payoutBank').value = details?.bank ?? '';
+  $('payoutRecipient').value = details?.recipient ?? '';
+  $('payoutRemove').classList.toggle('hidden', !details);
+  $('payoutDetailsStatus').textContent = message || (available
+    ? (details ? `Реквизиты обновлены ${date(details.updatedAt)}.` : 'Реквизиты ещё не добавлены.')
+    : 'Ввод реквизитов пока недоступен.');
+}
+
+async function loadPayoutDetails() {
+  $('payoutDetailsStatus').textContent = 'Загружаем реквизиты…';
+  try {
+    showPayoutDetails(await api('GET', payoutDetailsPath));
+  } catch (error) {
+    $('payoutDetailsStatus').textContent = error.message || 'Не удалось загрузить реквизиты.';
+  }
+}
+
+async function changePayoutDetails(method, details, message) {
+  $('payoutSave').disabled = $('payoutRemove').disabled = true;
+  try {
+    showPayoutDetails(await api(method, payoutDetailsPath, details), message);
+  } catch (error) {
+    $('payoutDetailsStatus').textContent = error.message || 'Не удалось обновить реквизиты.';
+  } finally {
+    $('payoutSave').disabled = $('payoutRemove').disabled = false;
+  }
+}
+
+$('payoutForm').onsubmit = (event) => {
+  event.preventDefault();
+  changePayoutDetails('PUT', {
+    phone: $('payoutPhone').value, bank: $('payoutBank').value, recipient: $('payoutRecipient').value,
+  }, 'Реквизиты сохранены.');
+};
+$('payoutRemove').onclick = () => {
+  if (confirm('Удалить реквизиты для выплаты?')) changePayoutDetails('DELETE', undefined, 'Реквизиты удалены.');
+};
 
 // ---------- заявка разработчика ----------
 const APPLY_FORM = (a = {}) => `

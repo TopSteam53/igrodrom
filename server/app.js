@@ -120,7 +120,7 @@ export function createApp({
   coinPacks = packsFromEnv(), yookassa = yookassaFromEnv(), fetchImpl = fetch,
   // Бот Gamely для заданий «подпишитесь на канал» (server/tgtasks.js).
   telegram = telegramFromEnv({}),
-  yandexStatsToken = '', yandexStatsRevenueField = '',
+  yandexStatsToken = '', yandexStatsRevenueField = '', payoutEncryptionKey = '',
 }) {
   siteUrl = siteUrl.replace(/\/+$/, '');
   const gamesDir = path.join(dataDir, 'games');
@@ -314,7 +314,7 @@ export function createApp({
   });
   const gameAdSettlement = createGameAdSettlement({
     db, ads, token: yandexStatsToken, revenueField: yandexStatsRevenueField, timezone: statsTz, fetchImpl, studioEmail: STUDIO_EMAIL,
-    now, dayOf: stats.dayOf, send, readJson, HttpError, requireOwner, logAction,
+    payoutEncryptionKey, now, dayOf: stats.dayOf, send, readJson, HttpError, requireOwner, requireDeveloper, logAction,
   });
   const tgtasks = createTgTasks({
     db, now, send, readJson, HttpError, requireUser, requireOwner, currentUser: (req) => currentUser(req), economy, logAction, siteUrl,

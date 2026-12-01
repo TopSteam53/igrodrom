@@ -576,7 +576,7 @@ $('gameSettlementImport').onclick = async () => {
 $('gameSettlementClose').onclick = async () => {
   const current = gameSettlement;
   const body = document.createElement('p');
-  body.textContent = `Сверьте отчёт РСЯ за ${current.month}. После закрытия начисления ${settlementRub(current.report.due)} фиксируются, и можно отмечать выплаты авторам.`;
+  body.textContent = `Сверьте отчёт РСЯ за ${current.month}. После закрытия начисления ${settlementRub(current.report.due)} фиксируются и становятся видны авторам в личных кабинетах.`;
   const ok = await dialog({ title: 'Закрыть расчёт за месяц?', body, buttons: [{ text: 'Отмена', value: false }, { text: 'Закрыть месяц', value: true, cls: 'primary' }] });
   if (ok && await saveGameSettlement('close', current, { revision: current.revision })) toast('Месяц закрыт');
 };
@@ -611,6 +611,8 @@ async function showGameDeveloper(author, current) {
       ${kpi('Осталось выплатить', settlementRub(author.remaining))}
     </div>
     <p><strong>${esc(gameDeveloperStatus(author, current))}</strong></p>
+    <h4>Реквизиты для перевода по СБП</h4>
+    <div class="ym-hide-content" data-payout-details>Загружаем реквизиты…</div>
     ${author.incomplete ? '<p class="mut">В сохранённом отчёте часть начислений зафиксирована только по автору.</p>' : ''}
     <h4>Игры разработчика</h4>
     <div class="panel table-panel" tabindex="0" role="region" aria-label="Доход по играм разработчика">
@@ -630,6 +632,15 @@ async function showGameDeveloper(author, current) {
   if (current.closedAt && author.remaining > 0 && !author.paidOn) {
     buttons.push({ text: 'Отметить выплату', value: true, cls: 'primary' });
   }
+  const payout = body.querySelector('[data-payout-details]');
+  api('GET', `${settlementPath}/payout-details/${author.id}`).then(({ available, details }) => {
+    if (details) {
+      payout.innerHTML = `<p>Телефон: ${esc(details.phone)}<br>Банк: ${esc(details.bank)}<br>
+        Получатель: ${esc(details.recipient)}<br><small class="mut">Обновлены ${when(details.updatedAt)}</small></p>`;
+    } else {
+      payout.textContent = available ? 'Автор пока не добавил реквизиты.' : 'Хранилище реквизитов не настроено.';
+    }
+  }).catch((error) => { payout.textContent = error.message || 'Не удалось загрузить реквизиты.'; });
   if (await dialog({ title: author.name, body, buttons })) {
     await markGameDeveloperPaid(author, current);
     const updated = gameSettlement.developers.find((item) => item.id === author.id);

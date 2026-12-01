@@ -40,6 +40,7 @@ const server = createApp({
   ads: adsFromEnv(process.env),
   yandexStatsToken: (process.env.YANDEX_STATS_TOKEN || '').trim(),
   yandexStatsRevenueField: (process.env.YANDEX_STATS_REVENUE_FIELD || '').trim(),
+  payoutEncryptionKey: (process.env.PAYOUT_ENCRYPTION_KEY || '').trim(),
   site: siteFromEnv(process.env),
   mailer: mailerFromEnv(process.env),
   // Адрес сайта для ссылок в письмах. Берём из настроек, а не из запроса: заголовок Host можно подделать.

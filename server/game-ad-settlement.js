@@ -1,10 +1,13 @@
 import { createRsyaReport } from './rsya-report.js';
+import { createGamePayoutDetails } from './game-payout-details.js';
 
 const AUTHOR_PERCENT = 70;
 const PATH = '/api/admin/game-ad-settlement';
+const MY_PATH = '/api/my/game-ad-settlement';
 
 export function createGameAdSettlement({
-  db, ads, token, revenueField, timezone, fetchImpl, studioEmail, now, dayOf, send, readJson, HttpError, requireOwner, logAction,
+  db, ads, token, revenueField, timezone, fetchImpl, studioEmail, payoutEncryptionKey,
+  now, dayOf, send, readJson, HttpError, requireOwner, requireDeveloper, logAction,
 }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS game_ad_settlements (
@@ -31,19 +34,22 @@ export function createGameAdSettlement({
       FROM users u LEFT JOIN developer_applications d ON d.user_id = u.id
       WHERE u.email <> ? AND (d.status = 'approved' OR EXISTS (SELECT 1 FROM games g WHERE g.author_id = u.id))`),
     get: db.prepare('SELECT * FROM game_ad_settlements WHERE month = ?'),
+    lastClosed: db.prepare('SELECT month FROM game_ad_settlements WHERE closed_at IS NOT NULL ORDER BY month DESC LIMIT 1'),
     import: db.prepare(`INSERT INTO game_ad_settlements (month, revision, updated_at, snapshot) VALUES (?, 1, ?, ?)
       ON CONFLICT(month) DO UPDATE SET revision = revision + 1, updated_at = excluded.updated_at, snapshot = excluded.snapshot
       WHERE closed_at IS NULL`),
     close: db.prepare('UPDATE game_ad_settlements SET closed_at = ? WHERE month = ? AND revision = ? AND closed_at IS NULL'),
     payments: db.prepare('SELECT author_id, paid_on, amount FROM game_ad_payouts WHERE month = ?'),
+    payment: db.prepare('SELECT paid_on, amount FROM game_ad_payouts WHERE month = ? AND author_id = ?'),
     pay: db.prepare('INSERT OR IGNORE INTO game_ad_payouts (month, author_id, paid_on, amount) VALUES (?, ?, ?, ?)'),
   };
   const rsya = createRsyaReport({ ads, token, revenueField, timezone, fetchImpl });
+  const payoutDetails = createGamePayoutDetails({ db, encryptionKey: payoutEncryptionKey, now, HttpError });
   const importing = new Set();
 
-  function getMonth(url) {
+  function getMonth(url, preferredMonth) {
     const today = dayOf(now());
-    const month = url.searchParams.get('month') ?? today.slice(0, 7);
+    const month = url.searchParams.get('month') ?? preferredMonth ?? today.slice(0, 7);
     if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month) || month > today.slice(0, 7)) {
       throw new HttpError(400, 'Укажите текущий или прошедший месяц.');
     }
@@ -108,6 +114,36 @@ export function createGameAdSettlement({
     requireOwner(req);
     const { month, today } = getMonth(url);
     send(res, 200, summary(month, today));
+  }
+
+  function myStatement(req, res, url) {
+    const { id } = requireDeveloper(req);
+    const { month, today } = getMonth(url, q.lastClosed.get()?.month);
+    const row = q.get.get(month);
+    if (row?.closed_at == null) return send(res, 200, { month, today, statement: null });
+    const snapshot = JSON.parse(row.snapshot);
+    const due = snapshot.authors.find((author) => author.id === id)?.due ?? 0;
+    const games = snapshot.games.filter((game) => game.authorId === id && !game.siteGame)
+      .map(({ title, shows, revenue, due }) => ({ title, shows, revenue, due }));
+    const payment = q.payment.get(month, id);
+    send(res, 200, { month, today, statement: {
+      closedAt: row.closed_at, authorPercent: snapshot.authorPercent ?? AUTHOR_PERCENT,
+      due, games, paid: payment?.amount ?? 0, paidOn: payment?.paid_on ?? null,
+      incomplete: games.reduce((sum, game) => sum + game.due, 0) < due,
+    } });
+  }
+
+  function myPayoutDetails(req, res) {
+    send(res, 200, payoutDetails.get(requireDeveloper(req).id));
+  }
+
+  async function saveMyPayoutDetails(req, res) {
+    const { id } = requireDeveloper(req);
+    send(res, 200, payoutDetails.save(id, await readJson(req)));
+  }
+
+  function removeMyPayoutDetails(req, res) {
+    send(res, 200, payoutDetails.remove(requireDeveloper(req).id));
   }
 
   async function importReport(req, res, url) {
@@ -199,6 +235,17 @@ export function createGameAdSettlement({
       if (path === PATH + '/import' && method === 'POST') return importReport;
       if (path === PATH + '/close' && method === 'POST') return close;
       if (path === PATH + '/paid' && method === 'POST') return paid;
+      if (path === MY_PATH && method === 'GET') return myStatement;
+      if (path === MY_PATH + '/payout-details') {
+        if (method === 'GET') return myPayoutDetails;
+        if (method === 'PUT') return saveMyPayoutDetails;
+        if (method === 'DELETE') return removeMyPayoutDetails;
+      }
+      const ownerDetails = method === 'GET' && path.match(/^\/api\/admin\/game-ad-settlement\/payout-details\/(\d{1,15})$/);
+      if (ownerDetails) return (req, res) => {
+        requireOwner(req);
+        send(res, 200, payoutDetails.get(Number(ownerDetails[1])));
+      };
       return null;
     },
   };
