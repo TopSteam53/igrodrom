@@ -87,8 +87,8 @@ test('витрина геймджема показывает опубликов�
 
   assert.equal((await owner('POST', `/api/admin/games/${id}`, { action: 'approve' })).status, 200);
   const { showcase, games } = await publicInfo();
-  assert.deepEqual(showcase.map((entry) => [entry.id, entry.status]), [[id, 'pending']]);
-  assert.deepEqual(Object.keys(showcase[0]).sort(), ['age', 'ai', 'author', 'cover', 'genre', 'id', 'slug', 'status', 'title']);
+  assert.deepEqual(showcase.map((entry) => entry.id), [id]);
+  assert.deepEqual(Object.keys(showcase[0]).sort(), ['age', 'ai', 'author', 'cover', 'genre', 'id', 'slug', 'title']);
   assert.deepEqual(games, []);
   assert.equal((await catalogEntry()).gamejam, true);
   assert.match((await guest('GET', '/')).data, /class="flag gamejam-flag">Геймджем<\/span>/);
@@ -98,7 +98,7 @@ test('витрина геймджема показывает опубликов�
   at('2026-12-26T00:00:00+03:00');
   const moderate = `/api/admin/gamejam/${id}/moderate`;
   assert.equal((await owner('POST', moderate, { status: 'admitted' })).status, 200);
-  assert.equal((await publicInfo()).showcase[0].status, 'admitted');
+  assert.deepEqual((await publicInfo()).showcase, showcase);
   assert.deepEqual((await publicInfo()).games, []);
   assert.equal((await owner('POST', moderate, { status: 'rejected', reason: 'Локальная проверка правил' })).status, 200);
   assert.deepEqual((await publicInfo()).showcase, []);

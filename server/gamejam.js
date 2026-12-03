@@ -146,7 +146,7 @@ export function createGameJam({ db, now, send, readJson, HttpError, currentUser,
     const info = config();
     const games = now() >= SCHEDULE.voting ? q.list.all().map(gameView) : [];
     const published = info.phase === 'results' ? q.result.get() : null;
-    const showcase = q.showcase.all().map((entry) => ({ ...gameView(entry), status: entry.status }));
+    const showcase = q.showcase.all().map(gameView);
     send(res, 200, { ...info, games, showcase, results: published ? JSON.parse(published.ranking) : null });
   }
 

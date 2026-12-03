@@ -130,13 +130,6 @@
   padding: 3px 3px 10px;
 }
 .home-page .jam-home-games .card-title { white-space: normal; overflow-wrap: anywhere; }
-.home-page .jam-card-status {
-  display: block;
-  margin-top: 6px;
-  color: var(--home-link);
-  font-size: 13px;
-  font-weight: 650;
-}
 .home-page .home-picks h2, .home-page .home-catalog h2 {
   font: 800 clamp(23px, 2.8vw, 36px)/1.1 var(--text);
   letter-spacing: -.025em;

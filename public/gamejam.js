@@ -58,7 +58,6 @@
       const game = fromApi(entry);
       return `<a class="card" href="${esc(gameUrl(game))}">${coverHTML(game, i)}<div class="card-body">
         <b class="card-title">${esc(game.title)}</b><span class="card-meta">${esc(game.author)}</span>
-        ${entry.status ? `<span class="jam-card-status">${esc(STATUS[entry.status])}</span>` : ''}
         <span class="jam-card-ai" title="По декларации автора">${esc(aiText(game.ai))}</span>
       </div></a>`;
     }).join('');
