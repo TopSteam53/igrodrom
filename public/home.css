@@ -39,17 +39,8 @@
 .home-page .home-header { background: var(--paper); }
 .home-header .top-in { gap: clamp(12px, 2vw, 26px); }
 .home-header .home-logo {
-  gap: 2px;
   font: 800 clamp(21px, 2vw, 28px)/1 var(--text);
-  letter-spacing: -.05em;
-}
-.home-logo::after {
-  content: "";
-  width: .18em;
-  height: .18em;
-  align-self: flex-end;
-  margin-bottom: .14em;
-  background: var(--home-link);
+  letter-spacing: -.035em;
 }
 .home-nav { display: flex; align-items: center; gap: clamp(12px, 2vw, 25px); }
 .home-nav a { color: var(--ink-2); font-weight: 650; text-decoration: none; }
@@ -70,7 +61,6 @@
 
 .home-main { padding-top: clamp(14px, 2.4vw, 30px); }
 .home-jam {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
   grid-template-areas: "intro facts" "actions facts";
@@ -80,14 +70,6 @@
   border: 1px solid var(--home-warm-border);
   border-radius: 14px;
   background: var(--home-warm);
-}
-.home-jam::before {
-  content: "";
-  position: absolute;
-  inset: 20px auto 20px -1px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--home-amber);
 }
 .home-jam-intro { grid-area: intro; min-width: 0; }
 .home-jam-status {

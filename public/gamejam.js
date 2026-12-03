@@ -99,13 +99,11 @@
       $('jamSchedule').innerHTML = stages.map(([key, title, start, end]) => `<li${key === phase || (phase === 'awaiting' && key === 'results') ? ' aria-current="step"' : ''}>
         <strong>${title}</strong>${end ? `<span class="jam-date-range">${dayMonth(start)} – ${dayMonth(end - lastMinute)}</span>`
           : `<time datetime="${new Date(start).toISOString()}">${inMoscow(start, { day: 'numeric', month: 'long', year: 'numeric' })}</time>`}</li>`).join('');
-      if (['upcoming', 'submissions', 'review'].includes(phase)) {
-        $('jamVotingNote').textContent = `Голосование откроется ${dayMonth(schedule.voting)}`;
-        $('jamVotingNote').classList.remove('hidden');
-      }
       $('jamGames').innerHTML = cards(data.games);
       $('jamEmpty').classList.toggle('hidden', data.games.length > 0);
-      if (['voting', 'awaiting', 'results'].includes(data.phase)) $('jamEmpty').textContent = 'Сейчас нет допущенных игр.';
+      $('jamEmpty').textContent = ['upcoming', 'submissions', 'review'].includes(phase)
+        ? `Допущенные игры появятся ${dayMonth(schedule.voting)}, когда откроется голосование.`
+        : 'Сейчас нет допущенных игр.';
       if (data.results) {
         $('jamRanking').innerHTML = resultRows(data.results, new Set(data.games.map((game) => game.id)));
         $('jamResults').classList.remove('hidden');

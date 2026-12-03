@@ -957,8 +957,6 @@ svg.fxl.over{z-index:2}
 
 /* Админка: спарклайны в карточках, график с переключателем, «Топ игр» и «Рост», разделы витрины, приглашений, достижений. */
 .kpi{position:relative;overflow:hidden}
-.kpi .spark{display:block;width:100%;height:30px;margin-top:10px}
-.kpi .spark polyline{fill:none;stroke:var(--a);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .chart-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .chart-head .chart-title,.chart-head h3{margin:0}
 .chart-head .lb-boards{margin:0}

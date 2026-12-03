@@ -562,14 +562,7 @@ $('mailTest').onclick = async () => {
   finally { $('mailTest').disabled = false; loadSystem().catch(() => {}); }
 };
 
-// ---------- обзор ----------
-// Карточки с цифрой и спарклайном за 14 дней; график активности за 30 дней — заходили, запуски, регистрации.
-const spark = (values) => {
-  const max = Math.max(1, ...values), w = 120, h = 30, step = w / Math.max(1, values.length - 1);
-  const pts = values.map((v, i) => `${(i * step).toFixed(1)},${(h - 2 - (v / max) * (h - 4)).toFixed(1)}`).join(' ');
-  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
-};
-const kpi = (label, value, sub = '', series = null) => `<div class="kpi"><span>${label}</span><b>${value}</b>${sub ? `<small class="mut">${sub}</small>` : ''}${series ? spark(series) : ''}</div>`;
+const kpi = (label, value, sub = '') => `<div class="kpi"><span>${label}</span><b>${value}</b>${sub ? `<small class="mut">${sub}</small>` : ''}</div>`;
 
 let gameAdsMonth = '';
 let gameSettlement = null;
@@ -784,12 +777,11 @@ async function loadOverview() {
   const o = ov = await api('GET', '/api/admin/overview');
   const pending = queueCounts(o.queues);
   $('adminQueueSummary').textContent = pending ? `Ожидают проверки: ${fmt(pending)}` : 'Нет новых задач на проверку';
-  const last = (k) => o.activity.slice(-14).map((d) => d[k]);
   const today = o.activity.at(-1);
   $('kpis').innerHTML = [
-    kpi('Заходили сегодня', fmt(today.active), `за неделю — ${fmt(o.users.active_week)}`, last('active')),
-    kpi('Запуски сегодня', fmt(o.plays.today.n), `за 7 дней — ${fmt(o.plays.week.n)}`, last('plays')),
-    kpi('Новые игроки', fmt(o.users.week), 'за последние 7 дней', last('regs')),
+    kpi('Заходили сегодня', fmt(today.active), `за неделю — ${fmt(o.users.active_week)}`),
+    kpi('Запуски сегодня', fmt(o.plays.today.n), `за 7 дней — ${fmt(o.plays.week.n)}`),
+    kpi('Новые игроки', fmt(o.users.week), 'за последние 7 дней'),
   ].join('');
   $('catalogKpis').innerHTML = [
     kpi('Игр в каталоге', fmt(o.games.approved), `${fmt(o.users.developers)} разработчиков, ${fmt(o.reviews)} отзывов`),

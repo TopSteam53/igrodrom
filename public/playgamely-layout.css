@@ -35,17 +35,8 @@
 .pg-page .pg-header { background: var(--paper); }
 .pg-header .top-in { gap: clamp(9px, 1.7vw, 24px); }
 .pg-header .pg-logo {
-  gap: 2px;
   font: 800 clamp(21px, 2vw, 28px)/1 var(--text);
-  letter-spacing: -.05em;
-}
-.pg-logo::after {
-  content: "";
-  width: .18em;
-  height: .18em;
-  align-self: flex-end;
-  margin-bottom: .14em;
-  background: var(--pg-link);
+  letter-spacing: -.035em;
 }
 .pg-nav { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(8px, 1.5vw, 22px); }
 .pg-nav a { color: var(--ink-2); font-weight: 650; text-decoration: none; }

@@ -1,5 +1,4 @@
 .pg-jam-page .jam-hero {
-  position: relative;
   grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
   gap: clamp(16px, 3vw, 36px);
   padding: clamp(17px, 2.8vw, 33px);
@@ -7,14 +6,6 @@
   border: 1px solid var(--pg-warm-border);
   border-radius: 14px;
   color: var(--ink);
-}
-.pg-jam-page .jam-hero::before {
-  content: "";
-  position: absolute;
-  inset: 20px auto 20px -1px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--pg-accent);
 }
 .pg-jam-page .jam-kicker {
   width: fit-content;
@@ -62,7 +53,6 @@
 .pg-jam-page .jam-steps li + li { margin-top: 10px; }
 .pg-jam-page .jam-steps li::marker { color: var(--pg-link); font-weight: 750; }
 .pg-jam-page .jam-empty { padding: 0; background: transparent; border: 0; }
-.pg-jam-page .jam-voting-note { margin: 13px 0 0; padding-top: 12px; border-top: 1px solid var(--pg-border); font-weight: 700; }
 .pg-jam-page .jam-rules { scroll-margin-top: 122px; }
 .pg-jam-page .jam-rules-body { max-width: none; }
 .pg-jam-page .jam-rules-body p { max-width: 88ch; }
