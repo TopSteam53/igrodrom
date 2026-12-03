@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-default-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -10,12 +10,14 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="gamejam.css">
+<link rel="stylesheet" href="playgamely-layout.css">
+<link rel="stylesheet" href="admin-layout.css">
 </head>
-<body>
-<header class="top"><div class="w top-in">
-  <a class="logo" href="index.html" aria-label="Gamely, на главную"><svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#FFC531"/><path d="M22.6 9.4A9 9 0 1 0 25 16" fill="none" stroke="#1C2140" stroke-width="4.2" stroke-linecap="round"/><path d="M14.6 12.2 21.2 16l-6.6 3.8z" fill="#1C2140" stroke="#1C2140" stroke-width="1.4" stroke-linejoin="round"/></svg><span>Gamely</span></a>
-  <span class="mut" style="margin-left:auto">Админка <span class="badge role" id="roleBadge"></span></span>
-  <a class="btn" href="cabinet.html">Кабинет</a>
+<body class="pg-page pg-admin-page">
+<header class="top pg-header"><div class="w top-in">
+  <a class="logo pg-logo" href="index.html" aria-label="PlayGamely, на главную">PlayGamely</a>
+  <span class="admin-role">Админка <span class="badge role" id="roleBadge"></span></span>
+  <a class="btn admin-cabinet" href="cabinet.html">Кабинет</a>
   <span id="themeSlot"></span>
   <a class="btn" id="login" href="account.html">Профиль</a>
 </div></header>
@@ -23,30 +25,50 @@
 <div class="w adm" id="adm" hidden>
   <nav class="adm-nav" id="nav" aria-label="Разделы админки">
     <button data-pane="overview" class="on">Обзор</button>
-    <button data-pane="users">Пользователи</button>
-    <button data-pane="games">Игры <span class="count" id="cntGames"></span></button>
+    <button data-pane="games" id="adminModerationNav">Модерация <span class="count" id="cntModeration"></span></button>
     <button data-pane="gamejam" id="jamAdminTab" class="hidden">Геймджем</button>
-    <button data-pane="devs">Заявки <span class="count" id="cntDevs"></span></button>
-    <button data-pane="avatars">Аватарки <span class="count" id="cntAvatars"></span></button>
-    <button data-pane="reviews">Отзывы <span class="count" id="cntReviews"></span></button>
-    <button data-pane="hero" class="owner-only">Карусель</button>
-    <button data-pane="payments" class="owner-only">Платежи</button>
-    <button data-pane="gameAds" class="owner-only">Доходы и выплаты</button>
-    <button data-pane="tournament" class="owner-only">Турнир недели</button>
-    <button data-pane="shop">Витрина</button>
-    <button data-pane="invites">Приглашения</button>
-    <button data-pane="achievements">Достижения</button>
-    <button data-pane="partners" class="owner-only">Блогеры</button>
-    <button data-pane="sources" class="owner-only">Источники</button>
-    <button data-pane="tasks" class="owner-only">Задания</button>
-    <button data-pane="log">Журнал</button>
-    <button data-pane="team" class="owner-only">Команда</button>
-    <button data-pane="system" class="owner-only">Состояние сайта</button>
+    <details class="admin-nav-group"><summary>Контент</summary>
+      <button data-pane="games" data-collection>Игры каталога</button>
+      <button data-pane="hero" class="owner-only">Карусель</button>
+      <button data-pane="tournament" class="owner-only">Турнир недели</button>
+      <button data-pane="shop">Витрина</button>
+      <button data-pane="achievements">Достижения</button>
+      <button data-pane="tasks" class="owner-only">Задания</button>
+    </details>
+    <details class="admin-nav-group"><summary>Пользователи</summary>
+      <button data-pane="users">Все пользователи</button>
+      <button data-pane="invites">Приглашения</button>
+      <button data-pane="team" class="owner-only">Команда</button>
+    </details>
+    <details class="admin-nav-group owner-only"><summary>Финансы</summary>
+      <button data-pane="payments" class="owner-only">Платежи</button>
+      <button data-pane="gameAds" class="owner-only">Доходы и выплаты</button>
+      <button data-pane="coins" class="owner-only">Монетки</button>
+      <button data-pane="partners" class="owner-only">Блогеры</button>
+    </details>
+    <details class="admin-nav-group"><summary>Аналитика</summary>
+      <button data-pane="analytics">Активность и игры</button>
+      <button data-pane="sources" class="owner-only">Источники</button>
+    </details>
+    <div class="admin-nav-tail">
+      <button data-pane="log">Журнал действий</button>
+      <button data-pane="system" class="owner-only">Состояние сайта</button>
+      <a href="/">Открыть сайт</a>
+    </div>
+  </nav>
+
+  <nav class="admin-mobile-bar" id="adminMobileBar" aria-label="Быстрые разделы">
+    <button type="button" data-go="overview">Обзор</button>
+    <button type="button" data-go="games">Модерация</button>
+    <button type="button" class="hidden" id="jamAdminMobileTab" data-go="gamejam">Геймджем</button>
+    <details class="admin-more" id="adminMore"><summary>Ещё</summary>
+      <label for="paneSelect">Раздел админки</label><select id="paneSelect"></select>
+      <a href="/">Открыть сайт</a><a href="/cabinet">Кабинет разработчика</a>
+    </details>
   </nav>
 
   <main class="adm-main">
     <div class="adm-controlbar">
-      <label class="adm-mobile-select" for="paneSelect">Раздел<select id="paneSelect"></select></label>
       <span id="paneStatus" class="mut" role="status" aria-live="polite">Загружаем данные</span>
       <button class="btn sm" id="paneRefresh" type="button">Обновить</button>
     </div>
@@ -64,9 +86,37 @@
       <div class="panel system-note"><h3>Резервные копии</h3><p>Наличие свежего бэкапа на VPS проверяется отдельно перед обновлением. Эта страница не подтверждает выполнение резервного копирования.</p></div>
     </section>
     <section class="pane" id="pane-overview">
-      <h1 class="adm-title">Обзор</h1>
-      <div class="kpis" id="kpis"></div>
-      <div class="queues" id="queues"></div>
+      <h1 class="adm-title">Сегодня</h1>
+      <div class="admin-overview-top">
+        <section class="panel admin-overview-card" aria-labelledby="adminQueueTitle">
+          <h2 id="adminQueueTitle">Требует внимания</h2>
+          <p id="adminQueueSummary" class="admin-overview-summary"></p>
+          <div class="queues" id="queues"></div>
+          <button class="btn pg-action" type="button" data-admin-go="games">Открыть модерацию</button>
+        </section>
+        <section class="panel admin-overview-card admin-jam-card hidden" id="adminJamOverview" aria-labelledby="adminJamOverviewTitle">
+          <h2 id="adminJamOverviewTitle">Геймджем</h2>
+          <p id="adminJamStatus"></p>
+          <p class="admin-overview-summary" id="adminJamDeadline"></p>
+          <button class="btn primary pg-action" type="button" data-admin-go="gamejam">Открыть геймджем</button>
+        </section>
+      </div>
+      <section class="sec" aria-labelledby="adminActivityTitle">
+        <div class="sec-head"><h2 id="adminActivityTitle" class="pg-section-title">Активность</h2><button class="admin-inline" data-admin-go="analytics" type="button">К аналитике</button></div>
+        <div class="kpis" id="kpis"></div>
+      </section>
+      <section class="sec" aria-labelledby="adminQuickTitle">
+        <div class="sec-head"><h2 id="adminQuickTitle" class="pg-section-title">Быстрые переходы</h2></div>
+        <div class="admin-quick">
+          <button class="panel" type="button" data-admin-go="games" data-collection><strong>Игры каталога</strong><span>Сборки и публикации</span></button>
+          <button class="panel" type="button" data-admin-go="users"><strong>Пользователи</strong><span>Аккаунты и доступ</span></button>
+          <button class="panel" type="button" data-admin-go="log"><strong>Журнал действий</strong><span>История изменений</span></button>
+        </div>
+      </section>
+    </section>
+    <section class="pane hidden" id="pane-analytics">
+      <h1 class="adm-title">Аналитика</h1>
+      <div class="kpis" id="catalogKpis"></div>
       <div class="panel chart-panel">
         <div class="chart-head"><div class="chart-title">Активность за 30 дней</div>
           <div class="lb-boards" id="actTabs" role="tablist" aria-label="Что показать">
@@ -78,6 +128,9 @@
         <div class="panel"><h3>Топ игр за 7 дней</h3><table class="tbl" id="topGames"></table></div>
         <div class="panel"><h3>Рост</h3><div class="grows" id="growth"></div></div>
       </div>
+    </section>
+    <section class="pane hidden" id="pane-coins">
+      <h1 class="adm-title">Монетки</h1>
       <div id="money"></div>
     </section>
 
@@ -126,13 +179,28 @@
       <div class="pager" id="uPager"></div>
     </section>
 
-    <section class="pane hidden" id="pane-games">
-      <h1 class="adm-title">Игры</h1>
-      <div class="tabs" id="gTabs">
-        <span class="tab on" data-s="pending">На проверке</span><span class="tab" data-s="approved">Опубликованы</span><span class="tab" data-s="rejected">Отклонены</span>
+    <div class="hidden" id="adminModeration">
+      <h1 class="adm-title">Модерация</h1>
+      <nav class="panel admin-mod-nav" id="adminModNav" aria-label="Очереди модерации">
+        <button type="button" data-go="games">Игры и обновления <span class="count" id="cntGames"></span></button>
+        <button type="button" data-go="devs">Заявки авторов <span class="count" id="cntDevs"></span></button>
+        <button type="button" data-go="avatars">Аватарки <span class="count" id="cntAvatars"></span></button>
+        <button type="button" data-go="reviews">Отзывы <span class="count" id="cntReviews"></span></button>
+      </nav>
+    </div>
+    <section class="pane hidden admin-mod-pane" id="pane-games">
+      <div class="panel admin-game-queue">
+        <h2 class="pg-section-title" id="moderationGamesTitle">Игры и обновления</h2>
+        <div class="adm-tools">
+          <div class="admin-filters" id="gTabs" aria-label="Статус игр">
+            <button type="button" class="btn pg-action on" data-s="pending" aria-pressed="true">На проверке</button>
+            <button type="button" class="btn pg-action" data-s="history" aria-pressed="false">История решений</button>
+          </div>
+          <input type="search" id="gSearch" placeholder="Поиск по игре или автору" aria-label="Поиск по игре или автору">
+        </div>
+        <div id="updatesBox"></div>
+        <div class="rows" id="queue"></div>
       </div>
-      <div id="updatesBox"></div>
-      <div class="rows" id="queue"></div>
     </section>
 
     <section class="pane hidden" id="pane-gamejam">
@@ -143,22 +211,22 @@
       <div data-entries class="jam-admin-list"></div>
     </section>
 
-    <section class="pane hidden" id="pane-devs">
-      <h1 class="adm-title">Заявки разработчиков</h1>
+    <section class="pane hidden admin-mod-pane panel" id="pane-devs">
+      <h2 class="pg-section-title">Заявки авторов</h2>
       <div class="tabs" id="dTabs">
-        <span class="tab on" data-s="pending">Новые</span><span class="tab" data-s="approved">Одобрены</span><span class="tab" data-s="rejected">Отклонены</span>
+        <button class="tab on" data-s="pending" aria-pressed="true" type="button">Новые</button><button class="tab" data-s="approved" aria-pressed="false" type="button">Одобрены</button><button class="tab" data-s="rejected" aria-pressed="false" type="button">Отклонены</button>
       </div>
       <div class="rows" id="devQueue"></div>
     </section>
 
-    <section class="pane hidden" id="pane-avatars">
-      <h1 class="adm-title">Аватарки на проверке</h1>
+    <section class="pane hidden admin-mod-pane panel" id="pane-avatars">
+      <h2 class="pg-section-title">Аватарки на проверке</h2>
       <p class="mut">Своя картинка игрока. Отклоняйте чужие фото, лица детей, неприличное, рекламу и ссылки.</p>
       <div class="ava-queue" id="avaQueue"></div>
     </section>
 
-    <section class="pane hidden" id="pane-reviews">
-      <h1 class="adm-title">Отзывы <span class="mut" id="rvTotal"></span></h1>
+    <section class="pane hidden admin-mod-pane panel" id="pane-reviews">
+      <h2 class="pg-section-title">Отзывы <span class="mut" id="rvTotal"></span></h2>
       <p class="mut">Отзывы выходят сразу. Удаляйте оскорбления, спам, ссылки и рекламу: игрок отзыв больше не увидит, удаление попадёт в журнал.</p>
       <div class="adm-tools">
         <input type="search" id="rvSearch" autocomplete="off" placeholder="Текст отзыва или имя" aria-label="Поиск по отзывам">
@@ -406,14 +474,27 @@ async function ask(title, text, placeholder = 'Причина') {
 }
 
 // ---------- разделы ----------
-const loaders = { overview: loadOverview, users: loadUsers, games: loadQueue, devs: loadDevQueue, avatars: loadAvatars, reviews: loadReviews, hero: loadHero, payments: loadPayments, gameAds: loadGameAds, tournament: loadTournament, shop: loadShopStats, invites: loadInviteStats, achievements: loadAchievementStats, partners: loadPartners, sources: loadSources, tasks: loadTasks, log: loadLog, team: loadTeam, system: loadSystem };
-const ownerPanes = new Set(['payments', 'gameAds', 'tournament', 'team', 'partners', 'sources', 'tasks', 'hero', 'system']);
+const loaders = { overview: loadOverview, analytics: loadOverview, coins: loadOverview, users: loadUsers, games: loadQueue, devs: loadDevQueue, avatars: loadAvatars, reviews: loadReviews, hero: loadHero, payments: loadPayments, gameAds: loadGameAds, tournament: loadTournament, shop: loadShopStats, invites: loadInviteStats, achievements: loadAchievementStats, partners: loadPartners, sources: loadSources, tasks: loadTasks, log: loadLog, team: loadTeam, system: loadSystem };
+const ownerPanes = new Set(['payments', 'gameAds', 'coins', 'tournament', 'team', 'partners', 'sources', 'tasks', 'hero', 'system']);
+const moderationPanes = new Set(['games', 'devs', 'avatars', 'reviews']);
 let currentPane = 'overview', paneLoad = 0;
 async function openPane(name, writeHistory = true) {
   if (!loaders[name] || (!me?.isAdmin && ownerPanes.has(name))) name = 'overview';
   currentPane = name;
   const attempt = ++paneLoad;
-  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.pane === name));
+  const moderate = moderationPanes.has(name);
+  $('adminModeration').classList.toggle('hidden', !moderate);
+  document.querySelectorAll('#nav [data-pane], #adminModNav [data-go], #adminMobileBar [data-go]').forEach((b) => {
+    const pane = b.dataset.pane || b.dataset.go;
+    const mainModeration = b.id === 'adminModerationNav' || b.parentElement.id === 'adminMobileBar' && pane === 'games';
+    const active = mainModeration ? moderate : pane === name && !b.hasAttribute('data-collection');
+    b.classList.toggle('on', active);
+    if (active) {
+      b.setAttribute('aria-current', 'page');
+      const group = b.closest('.admin-nav-group');
+      if (group) group.open = true;
+    } else b.removeAttribute('aria-current');
+  });
   document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('hidden', p.id !== `pane-${name}`));
   $('paneSelect').value = name;
   const paneUrl = `${location.pathname}${location.search}#${name}`;
@@ -434,8 +515,28 @@ async function openPane(name, writeHistory = true) {
     if (attempt === paneLoad) { pane.setAttribute('aria-busy', 'false'); $('paneRefresh').disabled = false; }
   }
 }
-$('nav').onclick = (e) => { const b = e.target.closest('button'); if (b) openPane(b.dataset.pane); };
-$('paneSelect').onchange = () => openPane($('paneSelect').value);
+function jumpToPane(button, name) {
+  if (name === 'games') {
+    setGameStatus(button.hasAttribute('data-collection') ? 'history' : 'pending');
+    $('gSearch').value = '';
+  }
+  const menuOpen = $('adminMore').open;
+  $('adminMore').open = false;
+  if (menuOpen) $('adminMore').querySelector('summary').focus();
+  openPane(name);
+}
+$('nav').onclick = (e) => { const b = e.target.closest('[data-pane]'); if (b) jumpToPane(b, b.dataset.pane); };
+for (const id of ['adminModNav', 'adminMobileBar']) {
+  $(id).onclick = (e) => { const b = e.target.closest('[data-go]'); if (b) jumpToPane(b, b.dataset.go); };
+}
+$('pane-overview').onclick = (e) => { const b = e.target.closest('[data-admin-go]'); if (b) jumpToPane(b, b.dataset.adminGo); };
+$('paneSelect').onchange = () => jumpToPane($('paneSelect'), $('paneSelect').value);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && $('adminMore').open) {
+    $('adminMore').open = false;
+    $('adminMore').querySelector('summary').focus();
+  }
+});
 $('paneRefresh').onclick = () => openPane(currentPane, false);
 addEventListener('hashchange', () => { if (me) openPane(location.hash.slice(1), false); });
 
@@ -657,23 +758,47 @@ const FLOW = {
 let ov = null;
 let actMode = 'active';
 const ACT = { active: ['Заходили', 'игроков'], plays: ['Запуски игр', 'запусков'], regs: ['Регистрации', 'регистраций'] };
+function queueCounts(queues) {
+  for (const [id, count] of [['cntGames', queues.games], ['cntDevs', queues.developers], ['cntAvatars', queues.avatars]]) {
+    $(id).textContent = count || '';
+  }
+  const total = queues.games + queues.developers + queues.avatars;
+  $('cntModeration').textContent = total || '';
+  return total;
+}
+async function loadOverviewJam() {
+  if (!loaders.gamejam) return;
+  const panel = $('adminJamOverview');
+  panel.classList.remove('hidden');
+  try {
+    const [status, label, timestamp] = GameJam.phaseDetails(await GameJam.request('/api/gamejam'));
+    $('adminJamStatus').textContent = status;
+    $('adminJamDeadline').textContent = label ? `${label} ${GameJam.dayMonth(timestamp)}, ${GameJam.clockMSK(timestamp)}` : '';
+  } catch {
+    $('adminJamStatus').textContent = 'Статус геймджема недоступен';
+    $('adminJamDeadline').textContent = '';
+  }
+}
 async function loadOverview() {
+  if (currentPane === 'overview') void loadOverviewJam();
   const o = ov = await api('GET', '/api/admin/overview');
-  $('cntGames').textContent = o.queues.games || '';
-  $('cntDevs').textContent = o.queues.developers || '';
-  $('cntAvatars').textContent = o.queues.avatars || '';
+  const pending = queueCounts(o.queues);
+  $('adminQueueSummary').textContent = pending ? `Ожидают проверки: ${fmt(pending)}` : 'Нет новых задач на проверку';
   const last = (k) => o.activity.slice(-14).map((d) => d[k]);
   const today = o.activity.at(-1);
   $('kpis').innerHTML = [
     kpi('Заходили сегодня', fmt(today.active), `за неделю — ${fmt(o.users.active_week)}`, last('active')),
     kpi('Запуски сегодня', fmt(o.plays.today.n), `за 7 дней — ${fmt(o.plays.week.n)}`, last('plays')),
-    kpi('Новые игроки за 7 дней', fmt(o.users.week), `всего — ${fmt(o.users.total)}, за сутки ${fmt(o.users.today)}`, last('regs')),
+    kpi('Новые игроки', fmt(o.users.week), 'за последние 7 дней', last('regs')),
+  ].join('');
+  $('catalogKpis').innerHTML = [
     kpi('Игр в каталоге', fmt(o.games.approved), `${fmt(o.users.developers)} разработчиков, ${fmt(o.reviews)} отзывов`),
+    kpi('Игроки', fmt(o.users.total), `новых за сутки — ${fmt(o.users.today)}`),
   ].join('');
   const q = (pane, n, label) => `<button class="queue ${n ? 'hot' : ''}" data-go="${pane}"><b>${fmt(n)}</b><span>${label}</span></button>`;
-  $('queues').innerHTML = q('games', o.queues.games, 'игр и обновлений ждут проверки') + q('devs', o.queues.developers, 'заявок разработчиков') +
-    q('avatars', o.queues.avatars, 'аватарок на проверке') + q('users', o.users.blocked, 'заблокированных');
-  $('queues').onclick = (e) => { const b = e.target.closest('[data-go]'); if (b) openPane(b.dataset.go); };
+  $('queues').innerHTML = pending ? q('games', o.queues.games, 'Игры и обновления') + q('devs', o.queues.developers, 'Заявки авторов') +
+    q('avatars', o.queues.avatars, 'Аватарки') : '<p class="mut">Игры и обновления, заявки авторов и аватарки.</p>';
+  $('queues').onclick = (e) => { const b = e.target.closest('[data-go]'); if (b) jumpToPane(b, b.dataset.go); };
   drawActivity();
   $('topGames').innerHTML = o.top_games.length ? `<thead><tr><th>Игра</th><th class="n">Запуски</th><th class="n">Игроки</th><th class="n">Время</th></tr></thead><tbody>${o.top_games.map((g) =>
     `<tr><td><a href="/game/${esc(g.slug || '')}" target="_blank" rel="noopener">${esc(g.title)}</a></td><td class="n">${fmt(g.plays)}</td><td class="n">${fmt(g.players)}</td>
@@ -820,22 +945,65 @@ async function openUser(id) {
 
 // ---------- игры ----------
 let gStatus = 'pending';
+let gameQueueLoad = 0;
+let gameQueue = null;
+function setGameStatus(status) {
+  if (gStatus !== status) {
+    gameQueue = null;
+    $('updatesBox').replaceChildren();
+    $('queue').replaceChildren();
+  }
+  gStatus = status;
+  for (const button of $('gTabs').querySelectorAll('[data-s]')) {
+    const active = button.dataset.s === status;
+    button.classList.toggle('on', active);
+    button.setAttribute('aria-pressed', String(active));
+  }
+}
 async function loadQueue() {
-  const { games, updates } = await api('GET', `/api/admin/games?status=${gStatus}`);
-  if (gStatus === 'pending') $('cntGames').textContent = (games.length + updates.length) || '';
+  const attempt = ++gameQueueLoad;
+  const getGames = (status) => api('GET', `/api/admin/games?status=${status}`);
+  let next;
+  if (gStatus === 'pending') {
+    next = { ...await getGames('pending'), decisions: [] };
+  } else {
+    const [approved, rejected, log] = await Promise.all([getGames('approved'), getGames('rejected'), api('GET', '/api/admin/log?limit=200')]);
+    next = {
+      games: [...approved.games, ...rejected.games],
+      updates: [],
+      decisions: log.entries.filter((entry) => entry.action.startsWith('game.update.')),
+    };
+  }
+  if (attempt !== gameQueueLoad) return;
+  gameQueue = next;
+  if (gStatus === 'pending') {
+    $('cntGames').textContent = (next.games.length + next.updates.length) || '';
+    $('cntModeration').textContent = (next.games.length + next.updates.length + Number($('cntDevs').textContent) + Number($('cntAvatars').textContent)) || '';
+  }
+  renderGameQueue();
+}
+function renderGameQueue() {
+  if (!gameQueue) return;
+  const q = $('gSearch').value.trim().toLocaleLowerCase('ru');
+  const matches = (game) => [game.title, game.author, game.author_email].some((text) => text?.toLocaleLowerCase('ru').includes(q));
+  const games = gameQueue.games.filter(matches);
+  const updates = gameQueue.updates.filter(matches);
+  const decisions = gameQueue.decisions.filter((entry) => [entry.target_title, entry.actor_name].some((text) => text?.toLocaleLowerCase('ru').includes(q)));
   const own = (g) => g.author_id === me.id && !me.isAdmin;
   $('updatesBox').innerHTML = updates.length ? `<h2 class="adm-sub">Обновления опубликованных игр</h2><div class="rows">${updates.map((g) => `
-    <div class="row"><div class="t"><b>${esc(g.title)}</b> ${g.version ? `<span class="mut">версия ${esc(g.version)}</span>` : ''}
-      <span class="facts-line"><span>${esc(g.author)}, ${esc(g.author_email)}</span><span>${files(g.file_count)}, ${kb(g.size)}</span><span>${when(g.created_at)}</span></span>
-      ${g.changelog ? `<p class="app-about">Что нового: ${esc(g.changelog)}</p>` : ''}</div>
+    <details class="admin-review-row"><summary><strong>${esc(g.title)}</strong><span>${esc(g.author)}${g.version ? `, версия ${esc(g.version)}` : ''}</span></summary>
+      <div class="admin-review-body"><p class="mut">${esc(g.author_email)}, ${files(g.file_count)}, ${kb(g.size)}, ${when(g.created_at)}</p>
+      ${g.changelog ? `<p class="app-about">Что нового: ${esc(g.changelog)}</p>` : ''}
       <div class="acts"><a class="btn sm" href="${g.preview_url}" target="_blank" rel="noopener">Проверить новую версию</a>
       <a class="btn sm" href="/cabinet-test?id=${g.id}&amp;build=next" target="_blank" rel="noopener">С журналом</a>
+      <a class="btn sm" href="/game.html?id=${g.id}" target="_blank" rel="noopener">Текущая версия</a>
       ${own(g) ? '<span class="mut">Ваша игра</span>' : `<button class="btn ok sm" data-upd="approve" data-id="${g.id}">Выпустить</button>
-      <button class="btn bad sm" data-upd="reject" data-id="${g.id}">Отклонить</button>`}</div></div>`).join('')}</div><h2 class="adm-sub">Новые игры</h2>` : '';
+      <button class="btn bad sm" data-upd="reject" data-id="${g.id}">Отклонить</button>`}</div></div></details>`).join('')}</div>${games.length ? '<h2 class="adm-sub">Новые игры</h2>' : ''}`
+    : decisions.length ? `<h3 class="adm-sub">Недавние решения по обновлениям</h3><div class="rows">${decisions.map(logRow).join('')}</div><h3 class="adm-sub">Игры</h3>` : '';
   $('queue').innerHTML = games.length ? games.map((g) => `
-    <div class="row"><div class="t"><b>${esc(g.title)}</b>
-      <span class="facts-line"><span>${esc(g.genre)}</span><span>${esc(g.author)}, ${esc(g.author_email)}</span><span>${files(g.file_count)}, ${kb(g.size)}</span><span>${date(g.created_at)}</span></span>
-      ${g.status === 'rejected' && g.reject_reason ? `<p class="reject-reason">Причина: ${esc(g.reject_reason)}</p>` : ''}</div>
+    <details class="admin-review-row"><summary><strong>${esc(g.title)}</strong><span>${esc(g.author)}, ${esc(STATUS[g.status])}</span></summary>
+      <div class="admin-review-body"><p class="mut">${esc(g.genre)}, ${esc(g.author_email)}, ${files(g.file_count)}, ${kb(g.size)}, ${date(g.created_at)}</p>
+      ${g.status === 'rejected' && g.reject_reason ? `<p class="reject-reason">Причина: ${esc(g.reject_reason)}</p>` : ''}
       <div class="acts"><a class="btn sm" href="${g.preview_url}" target="_blank" rel="noopener">Проверить</a>
       <a class="btn sm" href="/cabinet-test?id=${g.id}" target="_blank" rel="noopener">С журналом</a>
       ${g.status === 'approved' ? `<a class="btn sm" href="game.html?id=${g.id}" target="_blank" rel="noopener">Страница</a>` : ''}
@@ -845,14 +1013,18 @@ async function loadQueue() {
       ${own(g) ? '<span class="mut">Ваша игра — проверит другой модератор</span>' : `
       ${g.status !== 'approved' ? `<button class="btn ok sm" data-act="approve" data-id="${g.id}">Опубликовать</button>` : ''}
       ${g.status !== 'rejected' ? `<button class="btn bad sm" data-act="reject" data-id="${g.id}">${g.status === 'approved' ? 'Снять с публикации' : 'Отклонить'}</button>` : ''}`}
-      ${me.isAdmin ? `<button class="btn sm" data-act="delete" data-id="${g.id}" data-title="${esc(g.title)}">Удалить</button>` : ''}</div></div>`).join('')
-    : '<p class="mut">Пусто.</p>';
+      ${me.isAdmin ? `<button class="btn sm" data-act="delete" data-id="${g.id}" data-title="${esc(g.title)}">Удалить</button>` : ''}</div></div></details>`).join('')
+    : updates.length || decisions.length ? '' : `<div class="admin-empty">
+      <h3>${q ? 'Ничего не нашлось' : gStatus === 'pending' ? 'Нет игр и обновлений на проверке' : 'Решений пока нет'}</h3>
+      ${!q && gStatus === 'pending' ? '<p class="mut">Новые отправки появятся здесь. Готовые решения доступны в истории.</p>' : ''}
+    </div>`;
 }
+$('gSearch').oninput = renderGameQueue;
 $('gTabs').onclick = (e) => {
-  if (!e.target.dataset.s) return;
-  gStatus = e.target.dataset.s;
-  document.querySelectorAll('#gTabs .tab').forEach((t) => t.classList.toggle('on', t.dataset.s === gStatus));
-  loadQueue();
+  const button = e.target.closest('[data-s]');
+  if (!button || button.dataset.s === gStatus) return;
+  setGameStatus(button.dataset.s);
+  openPane('games', false);
 };
 $('pane-games').onclick = async (e) => {
   const { act, upd, id, title } = e.target.dataset;
@@ -873,7 +1045,7 @@ $('pane-games').onclick = async (e) => {
       await api('POST', `/api/admin/games/${id}`, { action: act, reason });
       toast({ approve: 'Опубликовано', reject: 'Отклонено', feature: 'Игра первой в подборке на главной', unfeature: 'Убрано с главной' }[act]);
     }
-    loadQueue();
+    await loadQueue();
   } catch (err) { toast(err.message, true); }
 };
 
@@ -898,7 +1070,11 @@ async function loadDevQueue() {
 $('dTabs').onclick = (e) => {
   if (!e.target.dataset.s) return;
   dStatus = e.target.dataset.s;
-  document.querySelectorAll('#dTabs .tab').forEach((t) => t.classList.toggle('on', t.dataset.s === dStatus));
+  document.querySelectorAll('#dTabs .tab').forEach((t) => {
+    const active = t.dataset.s === dStatus;
+    t.classList.toggle('on', active);
+    t.setAttribute('aria-pressed', String(active));
+  });
   loadDevQueue();
 };
 $('devQueue').onclick = async (e) => {
@@ -1477,13 +1653,15 @@ const ACTIONS = {
   'partner.create': 'новый блогер', 'partner.edit': 'изменение блогера', 'partner.payout': 'выплата блогеру',
   'mail.test': 'проверка отправки писем',
 };
-async function loadLog() {
-  const { entries } = await api('GET', '/api/admin/log?limit=200');
-  $('log').innerHTML = entries.length ? entries.map((e) => `
+function logRow(e) {
+  return `
     <div class="row log-row"><span class="log-time">${when(e.created_at)}</span>
       <div class="t"><b>${esc(e.actor_name)}</b>: ${ACTIONS[e.action] || esc(e.action)} «${esc(e.target_title)}»
-      ${e.reason ? `<span class="facts-line">${esc(e.reason)}</span>` : ''}</div></div>`).join('')
-    : '<p class="mut">Действий пока не было.</p>';
+      ${e.reason ? `<span class="facts-line">${esc(e.reason)}</span>` : ''}</div></div>`;
+}
+async function loadLog() {
+  const { entries } = await api('GET', '/api/admin/log?limit=200');
+  $('log').innerHTML = entries.length ? entries.map(logRow).join('') : '<p class="mut">Действий пока не было.</p>';
 }
 
 // ---------- команда ----------
@@ -1525,14 +1703,17 @@ Igr.me().then(async (user) => {
   if (await GameJam.enabled()) {
     loaders.gamejam = GameJamAdmin.load;
     $('jamAdminTab').classList.remove('hidden');
+    $('jamAdminMobileTab').classList.remove('hidden');
   }
-  $('paneSelect').innerHTML = [...document.querySelectorAll('#nav button')].filter((b) => loaders[b.dataset.pane] && (user.isAdmin || !ownerPanes.has(b.dataset.pane)))
-    .map((b) => `<option value="${b.dataset.pane}">${esc(b.textContent.trim())}</option>`).join('');
+  const menu = [...document.querySelectorAll('#nav [data-pane]:not(#adminModerationNav):not([data-collection]), #adminModNav [data-go]')];
+  $('paneSelect').innerHTML = menu.map((button) => [button.dataset.pane || button.dataset.go, button.textContent.trim()])
+    .filter(([name]) => loaders[name] && (user.isAdmin || !ownerPanes.has(name)))
+    .map(([name, label]) => `<option value="${name}">${esc(label)}</option>`).join('');
   $('adm').hidden = false;
   const start = location.hash.slice(1);
   openPane(start || 'overview', false);
   if (start && start !== 'overview') api('GET', '/api/admin/overview').then((o) => {
-    $('cntGames').textContent = o.queues.games || ''; $('cntDevs').textContent = o.queues.developers || ''; $('cntAvatars').textContent = o.queues.avatars || '';
+    queueCounts(o.queues);
   }).catch(() => {});
 });
 </script>
