@@ -1,0 +1,70 @@
+.pg-game-page #page { padding-top: clamp(16px, 2.4vw, 30px); }
+.pg-game-page .game-head { align-items: center; margin: 0 0 17px; }
+.pg-game-page .game-head #icon { display: none; }
+.pg-game-page .game-head h1 {
+  margin: 0 0 8px;
+  font: 800 clamp(29px, 3.9vw, 51px)/1.08 var(--text);
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+.pg-game-page .game-sub { gap: 6px 12px; }
+.pg-game-page .game-sub > :empty { display: none; }
+.pg-game-page .game-sub > span + span:not(:empty) { border-left: 1px solid var(--pg-border); padding-left: 11px; }
+.pg-game-page .game-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2.15fr) minmax(0, 1fr);
+  grid-template-rows: max-content 1fr;
+  gap: 22px;
+  align-items: start;
+}
+.pg-game-page .game-stage { min-width: 0; }
+.pg-game-page .game-about { grid-column: 2; grid-row: 1 / span 2; }
+.pg-game-page #reviewsSec { grid-column: 1; grid-row: 2; min-width: 0; margin: 0; }
+.pg-game-page .game-stage .player:not(:fullscreen) { border-width: 1px; border-color: var(--pg-border); }
+@media (min-width: 761px) {
+  html:not(.game-fs) .pg-game-page .game-stage > .player:not(:fullscreen) { max-height: min(72vh, max(300px, calc(100dvh - 350px))); }
+}
+.pg-game-page .splash { background: #1b1b1d; }
+.pg-game-page .splash-bg img { inset: 0; width: 100%; height: 100%; filter: none; }
+.pg-game-page .splash.has-cover .splash-bg::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 40%;
+  background: linear-gradient(transparent, rgb(15 14 13 / 86%));
+}
+.pg-game-page .splash.has-cover .splash-in {
+  position: absolute;
+  inset: auto auto 0 0;
+  align-items: start;
+  padding: clamp(13px, 2.5vw, 28px);
+}
+.pg-game-page .splash.has-cover :is(#splashIcon, .splash-title, .splash-meta) { display: none; }
+.pg-game-page .game-start-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 15px; color: #f5f1eb; font-size: 14px; font-weight: 650; }
+.pg-game-page .game-start-actions #play::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border-block: 6px solid transparent;
+  border-left: 9px solid currentColor;
+}
+.pg-game-page .toolbar { padding: 9px 11px; margin-top: 12px; }
+.pg-game-page .toolbar .btn { border-width: 1px; box-shadow: none; }
+.pg-game-page .game-about { padding: clamp(14px, 2.3vw, 25px); }
+.pg-game-page .game-about h2 { margin: 0 0 11px; }
+.pg-game-page .game-about > p { margin: 0 0 15px; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.pg-game-page .game-about .facts { display: block; }
+.pg-game-page .game-about .facts div { border-top: 1px solid var(--pg-border); padding: 9px 0; }
+.pg-game-page .game-about .facts dd { overflow-wrap: anywhere; }
+.pg-game-page .info { align-items: start; }
+.pg-game-page .info .side:not(:has(.panel:not(.hidden))) { display: none; }
+.pg-game-page .info:not(:has(.side .panel:not(.hidden))) { grid-template-columns: 1fr; }
+html:is(.game-playing,.game-fs) .pg-game-page .game-stage .player { border: 0; }
+
+@media (max-width: 760px) {
+  .pg-game-page .game-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 14px; }
+  .pg-game-page :is(.game-about, #reviewsSec) { grid-column: auto; grid-row: auto; }
+  .pg-game-page .player:has(.splash.has-cover) { aspect-ratio: 16/10; }
+  .pg-game-page .splash.has-cover .pg-action { min-height: 40px; padding-inline: 13px; }
+  .pg-game-page .toolbar .spacer { display: none; }
+}

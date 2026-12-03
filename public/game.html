@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-default-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -9,10 +9,13 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="gamejam.css">
+<link rel="stylesheet" href="playgamely-layout.css">
+<link rel="stylesheet" href="game-layout.css">
 </head>
-<body>
-<header class="top"><div class="w top-in">
-  <a class="logo" href="index.html" aria-label="Gamely, на главную"><svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#FFC531"/><path d="M22.6 9.4A9 9 0 1 0 25 16" fill="none" stroke="#1C2140" stroke-width="4.2" stroke-linecap="round"/><path d="M14.6 12.2 21.2 16l-6.6 3.8z" fill="#1C2140" stroke="#1C2140" stroke-width="1.4" stroke-linejoin="round"/></svg><span>Gamely</span></a>
+<body class="pg-page pg-game-page">
+<header class="top pg-header"><div class="w top-in">
+  <a class="logo pg-logo" href="index.html" aria-label="PlayGamely, на главную">PlayGamely</a>
+  <nav class="pg-nav" aria-label="Основная навигация"><a class="pg-nav-catalog" href="index.html">Игры</a><a class="hidden" id="gameJamNav" href="/gamejam">Геймджем</a></nav>
   <form class="search" id="searchForm" action="index.html" role="search">
     <input id="q" name="q" type="search" placeholder="Найти игру…" autocomplete="off" aria-label="Поиск игр">
   </form>
@@ -23,17 +26,20 @@
   <div class="empty" id="loading">Загрузка…</div>
 
   <article id="game" class="hidden">
+    <nav class="pg-crumbs" aria-label="Путь к игре"><a href="index.html">Игры</a><a id="category"></a></nav>
     <div class="challenge hidden" id="challenge" aria-live="polite"></div>
     <div class="game-head">
       <div id="icon"></div>
       <div>
         <h1 id="title"></h1>
-        <div class="game-sub"><span id="author"></span><a id="category"></a><span id="score"></span></div>
+        <div class="game-sub"><span id="gameGenre"></span><span id="gameAge"></span><span id="author"></span><span id="score"></span></div>
       </div>
     </div>
 
     <p class="challenge hidden" id="weeklyGameMission" aria-live="polite"></p>
 
+    <div class="game-layout">
+    <div class="game-stage">
     <div class="player" id="player">
       <span class="player-caption" id="playerCaption"></span>
       <button class="fs-exit" id="fsExit" type="button" aria-label="Свернуть игру">Свернуть</button>
@@ -43,7 +49,10 @@
           <div id="splashIcon"></div>
           <p class="splash-title" id="splashTitle"></p>
           <p class="splash-meta" id="splashMeta"></p>
-          <button class="btn play-btn" id="play">Играть</button>
+          <div class="game-start-actions">
+            <button class="btn primary pg-action" id="play" type="button">Играть</button>
+            <span>Без регистрации</span>
+          </div>
           <script>
             const playButton = document.getElementById('play');
             let playRequested = false;
@@ -57,7 +66,7 @@
       </div>
     </div>
 
-    <div class="toolbar">
+    <div class="toolbar panel">
       <span id="votes" class="hidden">
         <button class="btn sm" id="like" aria-pressed="false" title="Нравится"><svg class="thumb" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M2 9h3v9H2zM7 18V9.2l3.6-6.4A1.6 1.6 0 0 1 13.5 4l-.8 4h4.1a1.8 1.8 0 0 1 1.7 2.3l-2 6.4A1.8 1.8 0 0 1 14.8 18z"/></svg><span id="likes">0</span></button>
         <button class="btn sm" id="dislike" aria-pressed="false" title="Не нравится"><svg class="thumb down" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M2 9h3v9H2zM7 18V9.2l3.6-6.4A1.6 1.6 0 0 1 13.5 4l-.8 4h4.1a1.8 1.8 0 0 1 1.7 2.3l-2 6.4A1.8 1.8 0 0 1 14.8 18z"/></svg><span id="dislikes">0</span></button>
@@ -71,6 +80,18 @@
     </div>
 
     <aside class="ad-banner hidden" id="adBanner" aria-label="Реклама"></aside>
+    </div>
+
+    <aside class="panel game-about" aria-labelledby="gameAboutTitle">
+      <h2 class="pg-section-title" id="gameAboutTitle">Об игре</h2><p id="desc"></p>
+      <dl class="facts" id="facts"></dl>
+    </aside>
+    <section class="sec hidden" id="reviewsSec">
+      <div class="sec-head"><h2 class="pg-section-title">Отзывы <span class="mut" id="reviewCount"></span></h2></div>
+      <div id="reviewForm"></div>
+      <div class="reviews" id="reviews"></div>
+    </section>
+    </div>
 
     <section class="panel jam-game hidden" id="jamGame" aria-labelledby="jamGameTitle">
       <h2 id="jamGameTitle"><a href="/gamejam">Геймджем</a></h2>
@@ -94,16 +115,11 @@
     <div class="info">
       <div class="panel">
         <div class="gallery hidden" id="shots" aria-label="Скриншоты"></div>
-        <h3>Об игре</h3><p id="desc"></p>
         <div class="tag-list hidden" id="tags"></div>
         <h3>Как играть</h3><p id="howto"></p>
         <div class="hidden" id="news"><h3>Что нового<span class="mut" id="newsVer"></span></h3><p id="changelog"></p></div>
       </div>
       <div class="side">
-        <div class="panel">
-          <h3>Информация</h3>
-          <dl class="facts" id="facts"></dl>
-        </div>
         <div class="panel hidden" id="lbPanel">
           <h3>Рекорды</h3>
           <div class="lb-boards hidden" id="lbBoards" role="tablist" aria-label="Таблицы рекордов"></div>
@@ -113,12 +129,6 @@
         </div>
       </div>
     </div>
-
-    <section class="sec hidden" id="reviewsSec">
-      <div class="sec-head"><h2>Отзывы <span class="mut" id="reviewCount"></span></h2></div>
-      <div id="reviewForm"></div>
-      <div class="reviews" id="reviews"></div>
-    </section>
 
     <section class="sec"><div class="sec-head"><h2>Похожие игры</h2></div><div class="row-scroll" id="similar"></div></section>
   </article>
@@ -138,6 +148,7 @@ const { $, esc, fmt, loadCatalog, rating, cardHTML, iconHTML, initHeader, toast 
 // /game/<slug>: номер игры кладёт в страницу сервер; старый адрес — game.html?id=…
 const id = new URLSearchParams(location.search).get('id') || document.querySelector('meta[name="gamely-game"]')?.content;
 initHeader();
+GameJam.enabled().then((enabled) => $('gameJamNav').classList.toggle('hidden', !enabled));
 
 let game, live;
 
@@ -292,8 +303,16 @@ function render(all) {
     ? `<a href="${Igr.devUrl(game.author_id)}">${esc(game.author)}</a>` : esc(game.author || '');
   $('category').textContent = game.genre;
   $('category').href = Igr.catUrl(game.genre);
-  // Заставка: размытая обложка фоном, поверх — иконка, название и «Играть».
-  if (game.cover_url) $('splashBg').innerHTML = `<img src="${esc(game.cover_url)}" alt="" onerror="this.remove()">`;
+  $('gameGenre').textContent = game.genre;
+  $('gameAge').textContent = game.age || '0+';
+  if (game.cover_url) {
+    const cover = document.createElement('img');
+    cover.alt = '';
+    cover.onload = () => $('splash')?.classList.add('has-cover');
+    cover.onerror = () => cover.remove();
+    cover.src = game.cover_url;
+    $('splashBg').append(cover);
+  }
   $('splashIcon').innerHTML = iconHTML(game, 'game-icon big');
   $('splashTitle').textContent = game.title;
   const r0 = rating(game);
@@ -318,7 +337,7 @@ function render(all) {
     live ? ['Запусков', fmt(game.plays || 0)] : null,
     game.support ? ['Поддержка', supportHTML(game.support)] : null,
   ].filter(Boolean);
-  $('facts').innerHTML = facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  $('facts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 
   const others = all.filter((g) => g.id !== game.id);
   const similar = [...others.filter((g) => g.genre === game.genre), ...others.filter((g) => g.genre !== game.genre)].slice(0, 10);

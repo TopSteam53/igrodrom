@@ -14,6 +14,21 @@
     results: 'Итоги опубликованы.',
   };
   const rubles = (n) => `${fmt(n)} ₽`;
+  const lastMinute = 60_000;
+  const inMoscow = (timestamp, options) => new Intl.DateTimeFormat('ru-RU', { ...options, timeZone: 'Europe/Moscow' }).format(timestamp);
+  const dayMonth = (timestamp) => inMoscow(timestamp, { day: 'numeric', month: 'long' });
+  const clockMSK = (timestamp) => `${inMoscow(timestamp, { hour: '2-digit', minute: '2-digit' })} МСК`;
+  const fund = (prizes) => rubles(prizes.reduce((sum, prize) => sum + prize, 0));
+  function phaseDetails({ phase, schedule }) {
+    return {
+      upcoming: ['Скоро старт', 'Старт приёма', schedule.submissions, 'Открыть геймджем'],
+      submissions: ['Приём игр открыт', 'Приём работ до', schedule.review - lastMinute, 'Подать игру'],
+      review: ['Проверка игр', 'Начало голосования', schedule.voting, 'Открыть геймджем'],
+      voting: ['Голосование открыто', 'Голосование до', schedule.results - lastMinute, 'Смотреть игры'],
+      awaiting: ['Голосование завершено', null, null, 'Открыть геймджем'],
+      results: ['Итоги опубликованы', null, null, 'Смотреть итоги'],
+    }[phase];
+  }
   const enabled = () => Igr.config().then((config) => config.gamejam === true);
   async function request(path, body) {
     const opts = body === undefined ? {} : {
@@ -65,8 +80,29 @@
   async function page() {
     try {
       const data = await publicInfo();
-      $('jamPhase').textContent = PHASE[data.phase];
+      const { phase, prizes, schedule } = data;
+      const [status, dateLabel, timestamp] = phaseDetails(data);
+      $('jamPhase').textContent = status;
       $('jamEnter').classList.toggle('hidden', data.phase !== 'submissions');
+      $('jamFund').textContent = fund(prizes);
+      $('jamPrizePlaces').textContent = `${fmt(prizes.length)} ${Igr.plural(prizes.length, ['призовое место', 'призовых места', 'призовых мест'])}`;
+      $('jamPrizeList').innerHTML = prizes.map((prize, i) => `<li><span>${i + 1}-е место</span><b>${rubles(prize)}</b></li>`).join('');
+      $('jamDeadline').classList.toggle('hidden', !dateLabel);
+      if (dateLabel) $('jamDeadline').textContent = `${dateLabel} ${dayMonth(timestamp)}, ${clockMSK(timestamp)}`;
+      $('jamPrizeCard').classList.remove('hidden');
+      const stages = [
+        ['submissions', 'Приём игр', schedule.submissions, schedule.review],
+        ['review', 'Проверка и жюри', schedule.review, schedule.voting],
+        ['voting', 'Голосование игроков', schedule.voting, schedule.results],
+        ['results', 'Итоги', schedule.results],
+      ];
+      $('jamSchedule').innerHTML = stages.map(([key, title, start, end]) => `<li${key === phase || (phase === 'awaiting' && key === 'results') ? ' aria-current="step"' : ''}>
+        <strong>${title}</strong>${end ? `<span class="jam-date-range">${dayMonth(start)} – ${dayMonth(end - lastMinute)}</span>`
+          : `<time datetime="${new Date(start).toISOString()}">${inMoscow(start, { day: 'numeric', month: 'long', year: 'numeric' })}</time>`}</li>`).join('');
+      if (['upcoming', 'submissions', 'review'].includes(phase)) {
+        $('jamVotingNote').textContent = `Голосование откроется ${dayMonth(schedule.voting)}`;
+        $('jamVotingNote').classList.remove('hidden');
+      }
       $('jamGames').innerHTML = cards(data.games);
       $('jamEmpty').classList.toggle('hidden', data.games.length > 0);
       if (['voting', 'awaiting', 'results'].includes(data.phase)) $('jamEmpty').textContent = 'Сейчас нет допущенных игр.';
@@ -84,27 +120,16 @@
     $('jamNav').classList.remove('hidden');
     try {
       const data = await publicInfo();
-      const { phase, schedule, prizes, games } = data;
-      const lastMinute = 60_000; // Границы этапов исключающие, дедлайн показываем включительно.
-      const phaseInfo = {
-        upcoming: ['Скоро старт', 'Старт приёма', schedule.submissions, 'Открыть геймджем'],
-        submissions: ['Приём игр открыт', 'Приём работ до', schedule.review - lastMinute, 'Подать игру'],
-        review: ['Проверка игр', 'Начало голосования', schedule.voting, 'Открыть геймджем'],
-        voting: ['Голосование открыто', 'Голосование до', schedule.results - lastMinute, 'Смотреть игры'],
-        awaiting: ['Голосование завершено', null, null, 'Открыть геймджем'],
-        results: ['Итоги опубликованы', null, null, 'Смотреть итоги'],
-      };
-      const [status, dateLabel, timestamp, action] = phaseInfo[phase];
+      const { phase, prizes, games } = data;
+      const [status, dateLabel, timestamp, action] = phaseDetails(data);
       $('jamHomeStatus').textContent = status;
-      $('jamHomeFund').textContent = rubles(prizes.reduce((sum, prize) => sum + prize, 0));
+      $('jamHomeFund').textContent = fund(prizes);
       $('jamHomeDate').hidden = !dateLabel;
       if (dateLabel) {
-        const timeZone = 'Europe/Moscow';
         const time = $('jamHomeTime');
         time.dateTime = new Date(timestamp).toISOString();
-        time.textContent = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone }).format(timestamp);
-        const clock = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone }).format(timestamp);
-        $('jamHomeClock').textContent = `${clock} МСК`;
+        time.textContent = dayMonth(timestamp);
+        $('jamHomeClock').textContent = clockMSK(timestamp);
         $('jamHomeDateLabel').textContent = dateLabel;
       }
       $('jamHomeAction').href = phase === 'submissions' ? submitUrl : '/gamejam';
@@ -236,5 +261,5 @@
     };
   }
 
-  window.GameJam = { enabled, page, home, onGame, cabinet, uploadFields, request, PHASE, STATUS, CRITERIA, REACTIONS, aiText, setMessage };
+  window.GameJam = { enabled, page, home, onGame, cabinet, uploadFields, request, phaseDetails, dayMonth, clockMSK, PHASE, STATUS, CRITERIA, REACTIONS, aiText, setMessage };
 })();
