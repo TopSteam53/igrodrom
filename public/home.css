@@ -125,6 +125,18 @@
 .home-jam-skip:hover, .home-text-link:hover { text-decoration: underline; text-underline-offset: .22em; }
 
 .home-picks { margin: clamp(26px, 3vw, 36px) 0 0; }
+.home-page .jam-home-games {
+  grid-auto-columns: clamp(165px, 22vw, 250px);
+  padding: 3px 3px 10px;
+}
+.home-page .jam-home-games .card-title { white-space: normal; overflow-wrap: anywhere; }
+.home-page .jam-card-status {
+  display: block;
+  margin-top: 6px;
+  color: var(--home-link);
+  font-size: 13px;
+  font-weight: 650;
+}
 .home-page .home-picks h2, .home-page .home-catalog h2 {
   font: 800 clamp(23px, 2.8vw, 36px)/1.1 var(--text);
   letter-spacing: -.025em;
@@ -133,7 +145,7 @@
 .home-picks-grid { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 18px; }
 .home-pick { min-width: 0; position: relative; }
 .home-pick .cover { border: 1px solid var(--home-border); border-radius: 10px; }
-.home-pick .cover .age, .home-pick .cover .flag { display: none; }
+.home-pick .cover .age, .home-pick .cover .flag:not(.gamejam-flag) { display: none; }
 .home-pick-lead .cover { aspect-ratio: 2.2; }
 .home-pick-caption { display: grid; gap: 3px; margin-top: 10px; }
 .home-pick h3 { margin: 0; font: 750 clamp(16px, 1.65vw, 21px)/1.16 var(--text); overflow-wrap: anywhere; }

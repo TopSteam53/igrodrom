@@ -1319,7 +1319,7 @@ export function createApp({
     const description = (html.match(/<meta name="description" content="([^"]*)"/) || [])[1] || '';
     let meta = { title, description, image: `${siteUrl}/og.jpg`, url: `${siteUrl}${pagePath(rel)}`, type: 'website' };
     const game = rel === '/game.html' ? ctx.game || pageGame(url) : null;
-    const games = rel === '/index.html' ? q.publicGames.all() : null;
+    const games = rel === '/index.html' ? catalogGames() : null;
     if (game) {
       const text = String(game.description || '').replace(/\s+/g, ' ').trim();
       meta = {
@@ -1374,11 +1374,17 @@ export function createApp({
   // сразу кладёт в HTML карточки игр, ссылки на категории и текст об игре — скрипт потом перерисует их так же.
   const fileUrl = (id, file) => `/play/${id}/${file.split('/').map(encodeURIComponent).join('/')}`;
   const pageGame = (url) => { const id = url.searchParams.get('id'); return id && /^[0-9a-f]{16}$/.test(id) ? q.publicGame.get(id) : null; };
+  function catalogGames() {
+    const entries = gamejam?.showcaseIds();
+    return q.publicGames.all().map((game) => entries?.has(game.id) ? { ...game, gamejam: true } : game);
+  }
   function cardHtml(g) {
     const e = escHtml;
     return `<a class="card" href="${e(gamePath(g))}"><div class="cover">` +
       (g.cover ? `<img src="${e(fileUrl(g.id, g.cover))}" alt="${e(g.title)}" loading="lazy">` : '') +
-      `<span class="age">${e(g.age || '0+')}</span></div><div class="card-body"><b class="card-title">${e(g.title)}</b>` +
+      `<span class="age">${e(g.age || '0+')}</span>` +
+      (g.gamejam ? '<span class="flag gamejam-flag">Геймджем</span>' : '') +
+      `</div><div class="card-body"><b class="card-title">${e(g.title)}</b>` +
       `<span class="card-meta"><span>${e(g.genre)}</span></span></div></a>`;
   }
   function catalogHtml(html, games, cat) {
@@ -1664,7 +1670,7 @@ export function createApp({
       return send(res, 200, { categories: CATEGORIES, genres: CATEGORIES, ages: AGES });
     }
     if (p === '/api/games' && m === 'GET') {
-      return send(res, 200, { games: q.publicGames.all().map((g) => ({
+      return send(res, 200, { games: catalogGames().map((g) => ({
         ...g, tags: metaView(g).tags, ad_rewarded_provider: rewardedProvider(ads, g.id),
       })) });
     }

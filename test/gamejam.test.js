@@ -73,6 +73,39 @@ test('геймджем закрыт флагом, обычная загрузк�
   assert.equal((await owner('POST', '/api/games?' + new URLSearchParams({ title: 'Обычная игра', genre: 'Аркады' }), game)).status, 201);
 });
 
+test('витрина геймджема показывает опубликованные заявки и отмечает их в каталоге до голосования', async (t) => {
+  const { browser, at } = await setup(t);
+  const guest = browser();
+  const { player: owner } = await account(browser, 'owner');
+  const { player: anna } = await account(browser, 'anna', owner);
+  at('2026-12-01T00:00:00+03:00');
+  const { data: { game: { id } } } = await anna('POST', jam('Пещера'), game);
+  const publicInfo = async () => (await guest('GET', '/api/gamejam')).data;
+  const catalogEntry = async () => (await guest('GET', '/api/games')).data.games.find((entry) => entry.id === id);
+  assert.deepEqual((await publicInfo()).showcase, []);
+  assert.equal(await catalogEntry(), undefined);
+
+  assert.equal((await owner('POST', `/api/admin/games/${id}`, { action: 'approve' })).status, 200);
+  const { showcase, games } = await publicInfo();
+  assert.deepEqual(showcase.map((entry) => [entry.id, entry.status]), [[id, 'pending']]);
+  assert.deepEqual(Object.keys(showcase[0]).sort(), ['age', 'ai', 'author', 'cover', 'genre', 'id', 'slug', 'status', 'title']);
+  assert.deepEqual(games, []);
+  assert.equal((await catalogEntry()).gamejam, true);
+  assert.match((await guest('GET', '/')).data, /class="flag gamejam-flag">Геймджем<\/span>/);
+  assert.equal((await guest('GET', `/api/gamejam/games/${id}`)).status, 404);
+  assert.equal((await anna('POST', vote(id), { vote: true })).status, 409);
+
+  at('2026-12-26T00:00:00+03:00');
+  const moderate = `/api/admin/gamejam/${id}/moderate`;
+  assert.equal((await owner('POST', moderate, { status: 'admitted' })).status, 200);
+  assert.equal((await publicInfo()).showcase[0].status, 'admitted');
+  assert.deepEqual((await publicInfo()).games, []);
+  assert.equal((await owner('POST', moderate, { status: 'rejected', reason: 'Локальная проверка правил' })).status, 200);
+  assert.deepEqual((await publicInfo()).showcase, []);
+  assert.equal((await catalogEntry()).gamejam, undefined);
+  assert.doesNotMatch((await guest('GET', '/')).data, /class="flag gamejam-flag"/);
+});
+
 test('геймджем: заявка, допуск, перенос голоса, обратная связь и публикация 70/30', async (t) => {
   const { browser, at, restart, builds } = await setup(t);
   const guest = browser();

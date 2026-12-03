@@ -84,6 +84,7 @@
       (g.cover_url ? `<img src="${esc(g.cover_url)}" alt="" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} onerror="this.remove()">` : '') +
       `<span class="cover-icon" aria-hidden="true">${icon}</span>` +
       `<span class="age">${esc(g.age || '0+')}</span>` +
+      (g.gamejam ? '<span class="flag gamejam-flag">Геймджем</span>' : '') +
       (isNew(g) ? '<span class="flag">Новинка</span>' : '') + '</div>';
   }
 

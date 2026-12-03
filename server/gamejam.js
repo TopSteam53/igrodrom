@@ -55,15 +55,18 @@ export function createGameJam({ db, now, send, readJson, HttpError, currentUser,
   const details = `SELECT e.*, g.title, g.slug, g.genre, g.cover, g.age, g.status AS game_status, g.reject_reason AS game_reason,
     COALESCE((SELECT studio FROM developer_applications WHERE user_id = g.author_id AND status = 'approved'), u.name) AS author
     FROM jam_entries e JOIN games g ON g.id = e.game_id JOIN users u ON u.id = e.author_id`;
-  const visible = "e.status = 'admitted' AND g.status = 'approved' AND g.slug IS NOT NULL";
+  const publishedGame = "g.status = 'approved' AND g.slug IS NOT NULL";
+  const eligible = `e.status = 'admitted' AND ${publishedGame}`;
   const q = {
     mine: db.prepare(`${details} WHERE e.author_id = ? ORDER BY e.created_at DESC, e.game_id`),
     active: db.prepare("SELECT 1 FROM jam_entries WHERE author_id = ? AND status != 'rejected'"),
     insert: db.prepare('INSERT INTO jam_entries (game_id, author_id, team, ai_mode, ai_areas, created_at) VALUES (?, ?, ?, ?, ?, ?)'),
     entries: db.prepare(`${details} ORDER BY e.created_at DESC, e.game_id`),
     entry: db.prepare(`${details} WHERE e.game_id = ?`),
-    list: db.prepare(`${details} WHERE ${visible} ORDER BY e.created_at, e.game_id`),
-    eligible: db.prepare(`${details} WHERE e.game_id = ? AND ${visible}`),
+    list: db.prepare(`${details} WHERE ${eligible} ORDER BY e.created_at, e.game_id`),
+    eligible: db.prepare(`${details} WHERE e.game_id = ? AND ${eligible}`),
+    showcase: db.prepare(`${details} WHERE e.status IN ('pending', 'admitted') AND ${publishedGame}
+      ORDER BY e.created_at DESC, e.game_id`),
     decide: db.prepare('UPDATE jam_entries SET status = ?, reason = ? WHERE game_id = ?'),
     myVote: db.prepare('SELECT game_id FROM jam_votes WHERE voter_id = ?'),
     countVotes: db.prepare(`SELECT COUNT(*) AS n FROM jam_votes v JOIN users u ON u.id = v.voter_id
@@ -143,7 +146,8 @@ export function createGameJam({ db, now, send, readJson, HttpError, currentUser,
     const info = config();
     const games = now() >= SCHEDULE.voting ? q.list.all().map(gameView) : [];
     const published = info.phase === 'results' ? q.result.get() : null;
-    send(res, 200, { ...info, games, results: published ? JSON.parse(published.ranking) : null });
+    const showcase = q.showcase.all().map((entry) => ({ ...gameView(entry), status: entry.status }));
+    send(res, 200, { ...info, games, showcase, results: published ? JSON.parse(published.ranking) : null });
   }
 
   function publicEntry(req, res, id) {
@@ -287,6 +291,7 @@ export function createGameJam({ db, now, send, readJson, HttpError, currentUser,
 
   return {
     application, add,
+    showcaseIds: () => new Set(q.showcase.all().map((entry) => entry.game_id)),
     route(p, m) {
       if (p === '/api/gamejam' && m === 'GET') return publicPage;
       if (p === '/api/gamejam/mine' && m === 'GET') return (req, res) => {

@@ -58,6 +58,7 @@
       const game = fromApi(entry);
       return `<a class="card" href="${esc(gameUrl(game))}">${coverHTML(game, i)}<div class="card-body">
         <b class="card-title">${esc(game.title)}</b><span class="card-meta">${esc(game.author)}</span>
+        ${entry.status ? `<span class="jam-card-status">${esc(STATUS[entry.status])}</span>` : ''}
         <span class="jam-card-ai" title="По декларации автора">${esc(aiText(game.ai))}</span>
       </div></a>`;
     }).join('');
@@ -118,7 +119,7 @@
     $('jamNav').classList.remove('hidden');
     try {
       const data = await publicInfo();
-      const { phase, prizes, games } = data;
+      const { phase, prizes, showcase = data.games } = data;
       const [status, dateLabel, timestamp, action] = phaseDetails(data);
       $('jamHomeStatus').textContent = status;
       $('jamHomeFund').textContent = fund(prizes);
@@ -132,8 +133,8 @@
       }
       $('jamHomeAction').href = phase === 'submissions' ? submitUrl : '/gamejam';
       $('jamHomeAction').textContent = action;
-      $('jamHomeGames').innerHTML = cards(games.slice(0, 4));
-      $('jamHomeEntries').classList.toggle('hidden', !games.length);
+      $('jamHomeGames').innerHTML = cards(showcase);
+      $('jamHomeEntries').classList.toggle('hidden', !showcase.length);
       $('jamHome').classList.remove('hidden');
     } catch {
       // Доступность подборки не влияет на загрузку каталога.
