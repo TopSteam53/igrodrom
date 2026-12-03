@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-default-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -11,44 +11,52 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="gamejam.css">
+<link rel="stylesheet" href="home.css">
 </head>
-<body>
-<header class="top"><div class="w top-in">
-  <a class="logo" href="index.html" aria-label="Gamely, на главную"><svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#FFC531"/><path d="M22.6 9.4A9 9 0 1 0 25 16" fill="none" stroke="#1C2140" stroke-width="4.2" stroke-linecap="round"/><path d="M14.6 12.2 21.2 16l-6.6 3.8z" fill="#1C2140" stroke="#1C2140" stroke-width="1.4" stroke-linejoin="round"/></svg><span>Gamely</span></a>
-  <form class="search" id="searchForm" action="index.html" role="search">
-    <input id="q" name="q" type="search" placeholder="Найти игру…" autocomplete="off" aria-label="Поиск игр">
-  </form>
-  <a class="jam-tab hidden" id="jamNav" href="/gamejam">Геймджем</a>
-  <a class="btn" id="login" href="login.html">Войти</a>
+<body class="home-page">
+<header class="top home-header"><div class="w top-in">
+  <a class="logo home-logo" href="index.html" aria-label="PlayGamely, на главную">PlayGamely</a>
+  <nav class="home-nav" aria-label="Основная навигация">
+    <a class="home-nav-games" href="#all" data-catalog-link>Игры</a>
+    <a class="hidden" id="jamNav" href="/gamejam">Геймджем</a>
+  </nav>
+  <div class="home-top-search" id="homeTopSearch">
+    <form class="search" id="searchForm" action="index.html" role="search">
+      <input id="q" name="q" type="search" placeholder="Найти игру" autocomplete="off" aria-label="Поиск игр">
+    </form>
+  </div>
+  <a class="btn home-login" id="login" href="login.html">Войти</a>
 </div></header>
 <div class="static-note hidden" id="staticNote"><div class="w">Демо-версия без сервера: оценки, счётчики и кабинет авторов работают в полной версии.</div></div>
 
-<main class="w">
-  <nav class="chips" id="chips" aria-label="Категории"></nav>
-
-  <!-- Подборки появляются, когда для них есть данные; пока игр мало, главная — одна сетка, как у Яндекс Игр. -->
+<main class="w home-main">
   <div id="home">
-    <section class="sec hidden" id="recentSec"><div class="sec-head"><h2>Продолжить играть</h2></div><div class="mini-row" id="recent"></div></section>
-    <section class="hero hidden" id="hero" aria-roledescription="карусель" aria-label="Подборка игр">
-      <div id="heroSlides"></div>
-      <div class="hero-nav">
-        <button class="hero-arrow" id="heroPrev" type="button" aria-label="Предыдущая игра"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
-        <div class="hero-dots" id="heroDots"></div>
-        <button class="hero-arrow" id="heroNext" type="button" aria-label="Следующая игра"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+    <section class="home-jam hidden" id="jamHome" aria-labelledby="jamHomeTitle">
+      <div class="home-jam-intro">
+        <p class="home-jam-status" id="jamHomeStatus"></p>
+        <h1 id="jamHomeTitle">Декабрьский геймджем</h1>
+        <p class="home-jam-copy">Сделай браузерную игру на любую тему.<span> Соло или в команде.</span></p>
+      </div>
+      <dl class="home-jam-facts">
+        <div><dt>Призовой фонд</dt><dd id="jamHomeFund"></dd></div>
+        <div id="jamHomeDate"><dt id="jamHomeDateLabel"></dt><dd><time id="jamHomeTime"></time><span id="jamHomeClock"></span></dd></div>
+      </dl>
+      <div class="home-jam-actions">
+        <a class="home-jam-cta" id="jamHomeAction" href="/gamejam">Открыть геймджем</a>
+        <a class="home-jam-skip" href="#all" data-catalog-link>Сразу к играм</a>
       </div>
     </section>
-    <section class="sec hidden" id="jamHome" aria-labelledby="jamHomeTitle">
-      <div class="sec-head"><h2 id="jamHomeTitle">Игры геймджема</h2><a href="/gamejam">Весь геймджем</a></div>
-      <div class="jam-home-lead" id="jamHomeLead"></div>
-      <div class="jam-grid hidden" id="jamHomeGames"></div>
+    <section class="home-picks hidden" id="homePicks" aria-labelledby="homePicksTitle">
+      <div class="sec-head"><h2 id="homePicksTitle">Во что сыграть</h2><a class="home-text-link" href="#all" data-catalog-link>Все игры</a></div>
+      <div class="home-picks-grid" id="homePicksGames"></div>
     </section>
-    <section class="sec hidden" id="tourSec" aria-label="Турнир недели"></section>
-    <section class="sec hidden" id="inviteSec" aria-label="Позовите друзей"></section>
-    <section class="sec hidden tasks" id="tasksSec" aria-label="Задания"></section>
-    <section class="sec hidden" id="freshSec"><div class="sec-head"><h2>Новые игры</h2></div><div class="row-scroll" id="fresh"></div></section>
+    <section class="sec hidden" id="jamHomeEntries" aria-labelledby="jamHomeEntriesTitle">
+      <div class="sec-head"><h2 id="jamHomeEntriesTitle">Игры геймджема</h2><a class="home-text-link" href="/gamejam">Весь геймджем</a></div>
+      <div class="jam-grid" id="jamHomeGames"></div>
+    </section>
   </div>
 
-  <section class="sec" id="all">
+  <section class="sec home-catalog" id="all">
     <div class="sec-head">
       <h2 id="allTitle">Все игры</h2>
       <div class="catalog-actions"><button class="btn sm" type="button" id="randomGame">Выбрать за меня</button>
@@ -60,6 +68,8 @@
       </select>
       </div>
     </div>
+    <div id="homeCatalogSearch"></div>
+    <nav class="chips" id="chips" aria-label="Категории"></nav>
     <div class="grid" id="grid">
       <div class="catalog-grid-group" id="gridStart">
       <!-- Силуэты карточек, пока грузится каталог; сервер подставляет сюда настоящие карточки для поисковиков -->
@@ -78,12 +88,28 @@
       <div class="catalog-grid-group" id="gridEnd"></div>
     </div>
   </section>
+
+  <div id="homeMore">
+    <section class="sec hidden" id="recentSec"><div class="sec-head"><h2>Продолжить играть</h2></div><div class="mini-row" id="recent"></div></section>
+    <section class="hero hidden" id="hero" aria-roledescription="карусель" aria-label="Подборка игр">
+      <div id="heroSlides"></div>
+      <div class="hero-nav">
+        <button class="hero-arrow" id="heroPrev" type="button" aria-label="Предыдущая игра"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+        <div class="hero-dots" id="heroDots"></div>
+        <button class="hero-arrow" id="heroNext" type="button" aria-label="Следующая игра"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+      </div>
+    </section>
+    <section class="sec hidden" id="tourSec" aria-label="Турнир недели"></section>
+    <section class="sec hidden" id="inviteSec" aria-label="Позовите друзей"></section>
+    <section class="sec hidden tasks" id="tasksSec" aria-label="Задания"></section>
+    <section class="sec hidden" id="freshSec"><div class="sec-head"><h2>Новые игры</h2></div><div class="row-scroll" id="fresh"></div></section>
+  </div>
 </main>
 
 <aside class="login-bar hidden" id="loginBar" aria-label="Вход">
   <p><b>Войдите, чтобы не потерять прогресс</b><span>Сохранения будут доступны на телефоне и компьютере</span></p>
   <a class="btn primary" id="loginBarBtn" href="login.html">Войти</a>
-  <button class="x" id="loginBarClose" type="button" aria-label="Скрыть">×</button>
+  <button class="x" id="loginBarClose" type="button" aria-label="Скрыть"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
 </aside>
 
 <footer><div class="w">
@@ -102,6 +128,7 @@ const params = new URLSearchParams(location.search);
 const pageCat = document.querySelector('meta[name="gamely-category"]')?.content || '';
 let state = { q: params.get('q') || '', cat: params.get('category') || pageCat, sort: 'popular' };
 let games = [];
+const PICK_SLUGS = ['avgust-kotorogo-ne-bylo', 'perekup-ot-hlama-do-klada', 'hungry-raccoon'];
 const CARDS_BEFORE_AD = 12;
 let homeAdReady = false;
 let homeAdStarted = false;
@@ -126,13 +153,18 @@ function render() {
   const loginHref = `login.html?next=${encodeURIComponent(Igr.safeNext(returnTo, 'index.html'))}`;
   if (!$('login').classList.contains('user-btn')) $('login').href = loginHref;
   $('loginBarBtn').href = loginHref;
+  document.querySelectorAll('[data-catalog-link]').forEach((link) => {
+    link.href = `${location.pathname}${location.search}#all`;
+  });
   // Категории — только те, в которых есть игры.
   const cats = [...new Set(games.map((g) => g.genre))].sort((a, b) => a.localeCompare(b, 'ru'));
-  $('chips').innerHTML = [`<a class="chip ${state.cat ? '' : 'on'}" href="${Igr.homeUrl()}" data-cat="">Все игры</a>`,
+  $('chips').innerHTML = [`<a class="chip ${state.cat ? '' : 'on'}" href="${Igr.homeUrl()}" data-cat="">Все</a>`,
     ...cats.map((c) => `<a class="chip ${c === state.cat ? 'on' : ''}" href="${Igr.catUrl(c)}" data-cat="${esc(c)}">${esc(c)}</a>`)].join('');
 
   const filtering = state.q || state.cat;
   $('home').classList.toggle('hidden', !!filtering);
+  $('homeMore').classList.toggle('hidden', !!filtering);
+  document.body.classList.toggle('home-filtering', !!filtering);
   if (!filtering) {
     renderHero();
     renderRecent();
@@ -146,7 +178,7 @@ function render() {
 
   const list = games.filter((g) => (!state.cat || g.genre === state.cat) && matches(g, state.q)).sort(SORTS[state.sort]);
   $('randomGame').disabled = !list.length;
-  $('allTitle').textContent = state.q ? `Поиск: «${state.q}»` : state.cat || 'Все игры';
+  $('allTitle').textContent = state.q ? `Поиск: «${state.q}»` : state.cat || 'Каталог игр';
   document.title = state.q ? `«${state.q}» — Gamely` : state.cat ? `${state.cat} — играть онлайн бесплатно | Gamely` : 'Gamely — бесплатные игры онлайн';
   const homeAdEligible = !filtering && list.length > CARDS_BEFORE_AD;
   const split = homeAdEligible ? CARDS_BEFORE_AD : list.length;
@@ -155,6 +187,25 @@ function render() {
        <a class="btn" href="index.html">Показать все игры</a></div>`;
   $('gridEnd').innerHTML = list.slice(split).map((game, i) => cardHTML(game, split + i)).join('');
   updateHomeAd(homeAdEligible);
+}
+
+function renderPicks() {
+  const published = new Map(games.filter((game) => game.cover_url).map((game) => [game.slug, game]));
+  const picks = PICK_SLUGS.map((slug) => published.get(slug)).filter(Boolean);
+  $('homePicksGames').innerHTML = picks.map((game, i) => {
+    const url = esc(Igr.gameUrl(game));
+    const lead = i === 0;
+    return `<article class="home-pick${lead ? ' home-pick-lead' : ''}">
+      <a class="card" href="${url}">${Igr.coverHTML(game, i, { eager: lead })}
+        <div class="home-pick-caption">
+          <h3>${esc(game.title)}</h3>
+          <p>${esc(game.genre)}${lead && game.age ? ` <span class="home-pick-age">${esc(game.age)}</span>` : ''}</p>
+        </div>
+      </a>
+      ${lead ? `<a class="home-pick-play" href="${esc(Igr.withParam(Igr.gameUrl(game), 'play=1'))}" aria-label="Играть: ${esc(game.title)}">Играть</a>` : ''}
+    </article>`;
+  }).join('');
+  $('homePicks').classList.toggle('hidden', !picks.length);
 }
 
 // ---------- карусель: слайды из админки (раздел «Карусель»), а пока их нет — отмеченные и популярные игры ----------
@@ -346,9 +397,23 @@ window.addEventListener('popstate', () => {
 });
 initHeader({ onSearch: (q) => setState({ q }) });
 
+const mobileSearch = matchMedia('(max-width: 700px)');
+function placeSearch() {
+  const form = $('searchForm');
+  const target = $(mobileSearch.matches ? 'homeCatalogSearch' : 'homeTopSearch');
+  if (form.parentElement !== target) {
+    const focused = document.activeElement === $('q');
+    target.append(form);
+    if (focused) $('q').focus({ preventScroll: true });
+  }
+}
+mobileSearch.addEventListener('change', placeSearch);
+placeSearch();
+
 loadCatalog().then(async ({ live, games: list }) => {
   games = list;
   if (!live) $('staticNote').classList.remove('hidden');
+  renderPicks();
   render();
   if (!live) return;
   Igr.me().then((user) => {

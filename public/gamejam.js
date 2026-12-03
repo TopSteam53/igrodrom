@@ -29,7 +29,7 @@
     return data;
   }
   const publicInfo = () => request('/api/gamejam');
-  const signup = '<a href="/cabinet?gamejam=1" class="btn primary sm">Подать игру</a>';
+  const submitUrl = '/cabinet?gamejam=1';
   const loginUrl = () => `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
 
   function aiText(ai) {
@@ -84,10 +84,33 @@
     $('jamNav').classList.remove('hidden');
     try {
       const data = await publicInfo();
-      const message = data.phase === 'upcoming' ? 'Инди-разработчикам и командам. Приём браузерных игр откроется 1 декабря.' : PHASE[data.phase];
-      $('jamHomeLead').innerHTML = `<p>${esc(message)}</p>${data.phase === 'submissions' ? signup : ''}`;
-      $('jamHomeGames').innerHTML = cards(data.games.slice(0, 4));
-      $('jamHomeGames').classList.toggle('hidden', !data.games.length);
+      const { phase, schedule, prizes, games } = data;
+      const lastMinute = 60_000; // Границы этапов исключающие, дедлайн показываем включительно.
+      const phaseInfo = {
+        upcoming: ['Скоро старт', 'Старт приёма', schedule.submissions, 'Открыть геймджем'],
+        submissions: ['Приём игр открыт', 'Приём работ до', schedule.review - lastMinute, 'Подать игру'],
+        review: ['Проверка игр', 'Начало голосования', schedule.voting, 'Открыть геймджем'],
+        voting: ['Голосование открыто', 'Голосование до', schedule.results - lastMinute, 'Смотреть игры'],
+        awaiting: ['Голосование завершено', null, null, 'Открыть геймджем'],
+        results: ['Итоги опубликованы', null, null, 'Смотреть итоги'],
+      };
+      const [status, dateLabel, timestamp, action] = phaseInfo[phase];
+      $('jamHomeStatus').textContent = status;
+      $('jamHomeFund').textContent = rubles(prizes.reduce((sum, prize) => sum + prize, 0));
+      $('jamHomeDate').hidden = !dateLabel;
+      if (dateLabel) {
+        const timeZone = 'Europe/Moscow';
+        const time = $('jamHomeTime');
+        time.dateTime = new Date(timestamp).toISOString();
+        time.textContent = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone }).format(timestamp);
+        const clock = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone }).format(timestamp);
+        $('jamHomeClock').textContent = `${clock} МСК`;
+        $('jamHomeDateLabel').textContent = dateLabel;
+      }
+      $('jamHomeAction').href = phase === 'submissions' ? submitUrl : '/gamejam';
+      $('jamHomeAction').textContent = action;
+      $('jamHomeGames').innerHTML = cards(games.slice(0, 4));
+      $('jamHomeEntries').classList.toggle('hidden', !games.length);
       $('jamHome').classList.remove('hidden');
     } catch {
       // Доступность подборки не влияет на загрузку каталога.

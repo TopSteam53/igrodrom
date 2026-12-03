@@ -77,11 +77,11 @@
   // Демо-игры заводятся при каждом развёртывании — «новинками» они не считаются.
   const isNew = (g) => g.live && !g.demo && Date.now() - g.created_at < NEW_DAYS * 864e5;
 
-  function coverHTML(g, i = 0) {
+  function coverHTML(g, i = 0, { eager = false } = {}) {
     const icon = letterOf(g);
     const bg = COVER_BG[[...String(g.id)].reduce((n, c) => n + c.charCodeAt(0), i) % COVER_BG.length];
     return `<div class="cover" style="background:${bg}">` +
-      (g.cover_url ? `<img src="${esc(g.cover_url)}" alt="" loading="lazy" onerror="this.remove()">` : '') +
+      (g.cover_url ? `<img src="${esc(g.cover_url)}" alt="" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} onerror="this.remove()">` : '') +
       `<span class="cover-icon" aria-hidden="true">${icon}</span>` +
       `<span class="age">${esc(g.age || '0+')}</span>` +
       (isNew(g) ? '<span class="flag">Новинка</span>' : '') + '</div>';
