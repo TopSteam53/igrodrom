@@ -28,6 +28,8 @@
   let lastFullscreen = null;
   let busy = false;
   let gameTracking = null;
+  let floorAttempted = false;
+  let activeFloor = null;
 
   function updatePlayVisibility() {
     if (!playStarted) return;
@@ -68,6 +70,64 @@
     }
     report('requested');
     return report;
+  }
+
+  function stopFloor() {
+    if (!activeFloor) return;
+    const stop = activeFloor;
+    activeFloor = null;
+    stop();
+  }
+
+  async function floor(eligible) {
+    await ready;
+    const blockId = config.yandex?.floorTouch;
+    const space = Math.ceil(Math.max(window.screen?.height || 0, window.innerHeight) * .30);
+    if (!blockId || config.banner !== 'yandex' || floorAttempted || busy || Date.now() < noAdsUntil ||
+        !eligible() || !isTouch() || window.innerHeight - space < 360) return;
+    floorAttempted = true;
+    const root = document.documentElement;
+    window.yaContextCb = window.yaContextCb || [];
+    let manager;
+    let report;
+    let shown = false;
+    const stop = () => {
+      clearTimeout(timer);
+      root.classList.remove('game-ad-floor');
+      root.style.removeProperty('--game-ad-floor-space');
+      try { manager?.destroy?.({ blockId }); } catch {}
+    };
+    const fail = (event) => {
+      if (activeFloor !== stop) return;
+      if (!shown) report?.(event);
+      stopFloor();
+    };
+    const timer = setTimeout(() => fail('unconfirmed'), BANNER_WAIT_MS);
+    activeFloor = stop;
+    try {
+      await loadScript('https://yandex.ru/ads/system/context.js', {}, BANNER_WAIT_MS);
+      if (activeFloor !== stop) return;
+      window.yaContextCb.push(() => {
+        if (activeFloor !== stop || !eligible()) return fail('unconfirmed');
+        manager = window.Ya?.Context?.AdvManager;
+        if (!manager || (manager.getPlatform?.() || 'touch') !== 'touch') return fail('unconfirmed');
+        report = beginActivity('yandex', 'banner');
+        root.style.setProperty('--game-ad-floor-space', `${space}px`);
+        root.classList.add('game-ad-floor');
+        manager.render({
+          blockId, type: 'floorAd', platform: 'touch',
+          ...(gameTracking?.statId && { statId: gameTracking.statId }),
+          onClose: () => fail('unconfirmed'),
+          onError: (data) => { if (data?.type !== 'warning') fail('unconfirmed'); },
+          onRender: (data) => {
+            if (activeFloor !== stop || !['direct', 'rtb'].includes(data?.product)) return;
+            shown = true;
+            clearTimeout(timer);
+            report('shown');
+          },
+        }, () => fail('no_fill'));
+      });
+    } catch { fail('unconfirmed'); }
   }
 
   const isTouch = () => matchMedia('(pointer: coarse)').matches || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -249,9 +309,9 @@
     },
     async banner(el, placement) {
       const blocks = config.yandex || {};
-      const blockId = placement === 'home' ? blocks.homeBanner : blocks.banner;
+      const blockId = placement === 'home' ? blocks.homeBanner : placement === 'side' ? blocks.gameSide || blocks.banner : blocks.banner;
       if (!blockId) return null;
-      const report = placement === 'game' && gameTracking ? beginActivity('yandex', 'banner') : null;
+      const report = placement !== 'home' && gameTracking ? beginActivity('yandex', 'banner') : null;
       const renderTo = `yandex_rtb_${blockId}`;
       const container = document.createElement('div');
       container.id = renderTo;
@@ -264,7 +324,7 @@
           const params = {
             blockId,
             renderTo,
-            ...(placement === 'game' && gameTracking?.statId && { statId: gameTracking.statId }),
+            ...(placement !== 'home' && gameTracking?.statId && { statId: gameTracking.statId }),
             onError: (data) => { if (data?.type === 'error') finish(null); },
             onRender: (data) => finish(['direct', 'rtb'].includes(data?.product) ? 'banner' : null),
           };
@@ -520,6 +580,8 @@
     get noAds() { return Date.now() < noAdsUntil; },
     get config() { return config; },
     trackGame(tracking) { gameTracking = tracking; },
+    floor,
+    stopFloor,
     /** Отсчёт начинается при первом действии либо при старте игрового процесса. */
     start() {
       if (playStarted) return;
@@ -542,6 +604,7 @@
       if (recentFullscreen(now)) return { shown: false };
       busy = true;
       try {
+        stopFloor();
         if (p !== yandex) hooks.open?.();
         await leaveFrameFullscreen();
         const shown = await p.fullscreen(hooks.open).catch(() => false);
@@ -563,6 +626,7 @@
       if (busy) return { rewarded: false, shown: false };
       if (!p || !p.rewarded) return { rewarded: true, shown: false };
       busy = true;
+      stopFloor();
       hooks.open?.();
       try {
         const result = await p.rewarded().catch(() => false);

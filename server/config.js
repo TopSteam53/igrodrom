@@ -28,6 +28,8 @@ export function adsFromEnv(env = {}) {
       gameIds: gameIds(env.ADS_YANDEX_GAME_IDS),
       rewardedGameIds: gameIds(env.ADS_YANDEX_REWARDED_GAME_IDS),
       banner: str(env.ADS_YANDEX_BANNER),
+      gameSide: str(env.ADS_YANDEX_GAME_SIDE),
+      floorTouch: str(env.ADS_YANDEX_GAME_FLOOR_TOUCH),
       homeBanner: str(env.ADS_YANDEX_HOME_BANNER),
     },
     vk: {

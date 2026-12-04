@@ -82,10 +82,13 @@
     <aside class="ad-banner hidden" id="adBanner" aria-label="Реклама"></aside>
     </div>
 
+    <div class="game-sidebar">
+    <aside class="ad-banner game-ad-side hidden" id="gameAdSide" aria-label="Реклама"></aside>
     <aside class="panel game-about" aria-labelledby="gameAboutTitle">
       <h2 class="pg-section-title" id="gameAboutTitle">Об игре</h2><p id="desc"></p>
       <dl class="facts" id="facts"></dl>
     </aside>
+    </div>
     <section class="sec hidden" id="reviewsSec">
       <div class="sec-head"><h2 class="pg-section-title">Отзывы <span class="mut" id="reviewCount"></span></h2></div>
       <div id="reviewForm"></div>
@@ -141,7 +144,7 @@
 
 <script src="app.js"></script>
 <script src="gamejam.js"></script>
-<script src="ads.js?v=fullscreen-2"></script>
+<script src="ads.js?v=game-placements-1"></script>
 <script src="sdk-host.js"></script>
 <script>
 const { $, esc, fmt, loadCatalog, rating, cardHTML, iconHTML, initHeader, toast } = Igr;
@@ -353,8 +356,17 @@ function render(all) {
     Igr.me().then((u) => $('thank').classList.toggle('hidden', !!u && u.id === game.author_id));
   }
   // Баннер под игровыми кнопками — только если сеть настроена и у игрока нет дня без рекламы.
-  (live ? Igr.me() : Promise.resolve(null)).then((u) => {
+  gameAdAccess = (live ? Igr.me() : Promise.resolve(null)).then((u) => {
     if (u) IgrAds.setNoAds(u.noAdsUntil);
+    return IgrAds.ready;
+  });
+  gameAdAccess.then(async () => {
+    const config = IgrAds.config;
+    const side = config.banner === 'yandex' && matchMedia('(min-width: 1180px)').matches;
+    if (side) {
+      const result = await IgrAds.banner($('gameAdSide'), 'side');
+      if (result || !config.yandex?.gameSide || config.yandex.gameSide === config.yandex.banner) return result;
+    }
     return IgrAds.banner($('adBanner'));
   }).then((result) => {
     if (result === 'banner') countAd('banner_rendered');
@@ -416,12 +428,23 @@ function renderScore() {
 
 // ---------- игра ----------
 let session = null, waitInput = false;
+let gameAdAccess = Promise.resolve();
 const mobileGameViewport = matchMedia('(max-width: 760px), (max-width: 1100px) and (pointer: coarse), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape)');
+const floorViewport = matchMedia('(min-width: 320px) and (max-width: 420px) and (orientation: portrait)');
 let mobilePlayerDismissed = false;
+
+function updateGameFloor() {
+  const active = () => live && floorViewport.matches && !document.hidden && document.documentElement.matches('.game-playing:not(.game-fs)');
+  if (!active()) { IgrAds.stopFloor(); return; }
+  gameAdAccess.then(() => IgrAds.floor(active));
+}
+floorViewport.addEventListener?.('change', updateGameFloor);
+document.addEventListener('visibilitychange', updateGameFloor);
 
 function expandMobilePlayer() {
   if (!mobilePlayerDismissed && mobileGameViewport.matches && $('player').querySelector('iframe')) {
     document.documentElement.classList.add('game-playing');
+    updateGameFloor();
   }
 }
 mobileGameViewport.addEventListener?.('change', expandMobilePlayer);
@@ -738,6 +761,7 @@ function setGameFs(on) {
   // Своя кнопка «Свернуть» нужна, только когда браузер не дал настоящий полноэкранный режим: там выходят жестом «назад».
   document.documentElement.classList.toggle('fs-native', on && document.fullscreenElement === document.documentElement);
   $('full').textContent = on ? 'Свернуть' : 'Во весь экран';
+  updateGameFloor();
 }
 $('full').onclick = () => {
   const root = document.documentElement;
@@ -753,8 +777,8 @@ document.addEventListener('fullscreenchange', () => {
 });
 function collapsePlayer() {
   mobilePlayerDismissed = true;
-  setGameFs(false);
   document.documentElement.classList.remove('game-playing');
+  setGameFs(false);
 }
 $('fsExit').onclick = collapsePlayer;
 addEventListener('keydown', (e) => {

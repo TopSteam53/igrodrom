@@ -665,7 +665,8 @@
         showFullscreenAdv: function (opts) {
           var cb = (opts && opts.callbacks) || {};
           var opened = whenOpened(function () { call(cb.onOpen); });
-          info.ads.fullscreen().then(function (r) {
+          var request = opts && opts.afterLevel ? info.ads.levelComplete() : info.ads.fullscreen();
+          request.then(function (r) {
             opened.cancel();
             call(cb.onClose, r.shown);
           });
