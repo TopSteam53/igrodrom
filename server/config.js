@@ -9,6 +9,7 @@ const seconds = (v, fallback) => {
   return v !== undefined && v !== '' && Number.isFinite(n) && n >= 0 ? Math.round(n) : fallback;
 };
 const provider = (v, fallback = 'none') => (AD_PROVIDERS.includes(str(v)) ? str(v) : fallback);
+const gameIds = (v) => [...new Set(str(v).split(/[\s,]+/).filter((id) => /^[a-f0-9]{16}$/.test(id)))];
 
 export function adsFromEnv(env = {}) {
   const main = provider(env.ADS_PROVIDER);
@@ -24,7 +25,8 @@ export function adsFromEnv(env = {}) {
       fullscreenTouch: str(env.ADS_YANDEX_FULLSCREEN_TOUCH),
       rewardedDesktop: str(env.ADS_YANDEX_REWARDED_DESKTOP),
       rewardedTouch: str(env.ADS_YANDEX_REWARDED_TOUCH),
-      rewardedGameIds: [...new Set(str(env.ADS_YANDEX_REWARDED_GAME_IDS).split(/[\s,]+/).filter((id) => /^[a-f0-9]{16}$/.test(id)))],
+      gameIds: gameIds(env.ADS_YANDEX_GAME_IDS),
+      rewardedGameIds: gameIds(env.ADS_YANDEX_REWARDED_GAME_IDS),
       banner: str(env.ADS_YANDEX_BANNER),
       homeBanner: str(env.ADS_YANDEX_HOME_BANNER),
     },
@@ -43,8 +45,15 @@ export function adsFromEnv(env = {}) {
 
 export function rewardedProvider(ads, gameId) {
   const yandex = ads.yandex;
+  if (yandex?.gameIds?.includes(gameId)) return 'yandex';
   return yandex?.rewardedDesktop && yandex?.rewardedTouch && yandex?.rewardedGameIds?.includes(gameId)
     ? 'yandex' : ads.provider;
+}
+
+export function fullscreenProvider(ads, gameId) {
+  const yandex = ads.yandex;
+  if (!yandex?.gameIds?.includes(gameId)) return ads.provider;
+  return yandex.fullscreenTouch ? 'yandex' : 'none';
 }
 
 export function siteFromEnv(env = {}) {

@@ -217,6 +217,34 @@ test('Rewarded Яндекса для выбранной игры, VK для ос
   assert.equal(await activity(other.id, 'yandex', 'rewarded'), false);
 });
 
+test('выбранная игра использует только РСЯ, а при отсутствии мобильного блока полноэкранный формат отключён', async () => {
+  const gameId = '823fc2845064c19d';
+  for (const [fullscreenBlock, expected] of [['', 'none'], ['R-A-1-5', 'yandex']]) {
+    const { base } = await start({
+      ADS_PROVIDER: 'vk', ADS_BANNER: 'yandex', ADS_YANDEX_GAME_IDS: gameId,
+      ADS_YANDEX_REWARDED_DESKTOP: 'R-A-1-3', ADS_YANDEX_REWARDED_TOUCH: 'R-A-1-4',
+      ADS_YANDEX_FULLSCREEN_TOUCH: fullscreenBlock,
+    });
+    const { games } = await (await fetch(`${base}/api/games`)).json();
+    const other = games.find((game) => game.id !== gameId);
+    assert.equal(other.ad_rewarded_provider, 'vk');
+    assert.equal(other.ad_fullscreen_provider, 'vk');
+    const { game } = await (await fetch(`${base}/api/games/${gameId}`)).json();
+    assert.equal(game.ad_rewarded_provider, 'yandex');
+    assert.equal(game.ad_fullscreen_provider, expected);
+    const activity = async (provider, format) => {
+      const r = await post(`${base}/api/games/${gameId}/ad-activity`, { provider, format, event: 'requested' });
+      return (await r.json()).counted;
+    };
+    assert.equal(await activity('yandex', 'rewarded'), true);
+    assert.equal(await activity('vk', 'rewarded'), false);
+    assert.equal(await activity('vk', 'fullscreen'), false);
+    assert.equal(await activity('yandex', 'fullscreen'), !!fullscreenBlock);
+    const show = await post(`${base}/api/games/${gameId}/ad`, { kind: 'fullscreen' });
+    assert.equal((await show.json()).counted, !!fullscreenBlock);
+  }
+});
+
 test('активность по рекламе учитывается по месяцу, игре, сети и формату и видна только владельцу', async () => {
   let now = Date.parse('2026-10-31T20:59:00Z');
   const { base } = await start({ ADS_PROVIDER: 'vk', ADS_BANNER: 'yandex' }, { now: () => now, adminEmails: ['owner@test.ru'] });

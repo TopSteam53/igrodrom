@@ -171,7 +171,12 @@ async function load() {
       if (r.ok) game = { ...game, ...(await r.json()).game };
     } catch {}
   }
-  if (live) IgrAds.trackGame?.({ statId: game.ad_stat_id, rewardedProvider: game.ad_rewarded_provider, report: countAdActivity });
+  if (live) IgrAds.trackGame?.({
+    statId: game.ad_stat_id,
+    rewardedProvider: game.ad_rewarded_provider,
+    fullscreenProvider: game.ad_fullscreen_provider,
+    report: countAdActivity,
+  });
   render(cat.games);
   if (live) GameJam.onGame(game.id);
   playButton.onclick = () => startGame();

@@ -533,7 +533,7 @@
      */
     async fullscreen(hooks = {}) {
       await ready;
-      const p = PROVIDERS[config.provider];
+      const p = PROVIDERS[gameTracking?.fullscreenProvider ?? config.provider];
       const now = Date.now();
       if (!p?.fullscreen || busy || document.hidden || now < noAdsUntil) return { shown: false };
       // РСЯ на десктопе разрешает полноэкранный блок только при переходе между страницами.
