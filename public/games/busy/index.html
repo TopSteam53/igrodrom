@@ -419,7 +419,7 @@ function drawArt(kind){
 }
 function next(){
   if(next.busy)return;next.busy=true;
-  var p=sdk?sdk.ads.fullscreen():Promise.resolve({shown:false});
+  var p=sdk?(sdk.ads.levelComplete?sdk.ads.levelComplete():sdk.ads.fullscreen()):Promise.resolve({shown:false});
   p.catch(function(){}).then(function(){next.busy=false;startLevel(level);save()});
 }
 function restart(){if(!pic)return;ov.classList.remove('show');startLevel(level);touched=true;save()}

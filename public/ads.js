@@ -14,6 +14,7 @@
   const FULLSCREEN_STORAGE = 'gamely:last-fullscreen-ad';
   const SAFETY_MS = 90 * 1000; // если сеть не сообщила о закрытии, через это время игра продолжится
   const BANNER_WAIT_MS = 20 * 1000;
+  const FULLSCREEN_LOAD_MS = 5000;
 
   let config = NONE;
   const ready = fetch('/api/config')
@@ -156,30 +157,54 @@
 
   // ---------- Рекламная сеть Яндекса ----------
   // Код блоков сверьте с кабинетом partner.yandex.ru: там показан точный вызов для каждого блока.
-  function yandexRender(params, report) {
+  async function yandexFullscreen(open) {
     window.yaContextCb = window.yaContextCb || [];
-    return loadScript('https://yandex.ru/ads/system/context.js').then(() => settle((finish) => {
-      window.yaContextCb.push(() => window.Ya.Context.AdvManager.render({
-        ...params,
-        ...(gameTracking?.statId && { statId: gameTracking.statId }),
-        onClose: () => finish('closed'),
-        onError: () => finish(null),
-        onRender: (data) => {
-          if (['direct', 'rtb'].includes(data?.product)) report('shown');
-        },
-      }));
-    }));
+    let active = true;
+    let shown = false;
+    let report;
+    let showTimer;
+    try {
+      await settle((finish) => {
+        showTimer = setTimeout(finish, FULLSCREEN_LOAD_MS);
+        loadScript('https://yandex.ru/ads/system/context.js', {}, BANNER_WAIT_MS).then(() => {
+          if (!active) return;
+          window.yaContextCb.push(render);
+        }).catch(() => finish());
+
+        function render() {
+          if (!active || document.hidden) return finish();
+          try {
+            const manager = window.Ya?.Context?.AdvManager;
+            if (!manager || (manager.getPlatform?.() || 'touch') !== 'touch') return finish();
+            report = beginActivity('yandex', 'fullscreen');
+            const markShown = () => {
+              if (!active || shown) return;
+              shown = true;
+              clearTimeout(showTimer);
+              report('shown');
+              open?.();
+            };
+            manager.render({
+              blockId: config.yandex.fullscreenTouch,
+              type: 'fullscreen',
+              platform: 'touch',
+              ...(gameTracking?.statId && { statId: gameTracking.statId }),
+              onClose() { markShown(); finish(); },
+              onError(error) { if (error?.type !== 'warning') finish(); },
+              onRender(data) { if (['direct', 'rtb'].includes(data?.product)) markShown(); },
+            });
+          } catch { finish(); }
+        }
+      });
+    } finally {
+      active = false;
+      clearTimeout(showTimer);
+      if (!shown) report?.('unconfirmed');
+    }
+    return shown;
   }
   const yandex = {
-    async fullscreen() {
-      const y = config.yandex || {};
-      const blockId = isTouch() ? y.fullscreenTouch || y.fullscreenDesktop : y.fullscreenDesktop || y.fullscreenTouch;
-      if (!blockId) return false;
-      const report = beginActivity('yandex', 'fullscreen');
-      const closed = (await yandexRender({ blockId, type: 'fullscreen', platform: isTouch() ? 'touch' : 'desktop' }, report).catch(() => null)) === 'closed';
-      report(closed ? 'shown' : 'unconfirmed');
-      return closed;
-    },
+    fullscreen: yandexFullscreen,
     async rewarded() {
       const { rewardedDesktop, rewardedTouch } = config.yandex || {};
       if (!rewardedDesktop && !rewardedTouch) return false;
@@ -511,13 +536,15 @@
       const p = PROVIDERS[config.provider];
       const now = Date.now();
       if (!p?.fullscreen || busy || document.hidden || now < noAdsUntil) return { shown: false };
-      if (visibleSince === null || visiblePlayMs + performance.now() - visibleSince < config.firstDelay * 1000) return { shown: false };
+      // РСЯ на десктопе разрешает полноэкранный блок только при переходе между страницами.
+      if (p === yandex && (!isTouch() || !config.yandex?.fullscreenTouch)) return { shown: false };
+      if (visibleSince === null || (!hooks.afterLevel && visiblePlayMs + performance.now() - visibleSince < config.firstDelay * 1000)) return { shown: false };
       if (recentFullscreen(now)) return { shown: false };
       busy = true;
-      hooks.open?.();
-      await leaveFrameFullscreen();
       try {
-        const shown = await p.fullscreen().catch(() => false);
+        if (p !== yandex) hooks.open?.();
+        await leaveFrameFullscreen();
+        const shown = await p.fullscreen(hooks.open).catch(() => false);
         if (shown) recordFullscreen();
         return { shown: !!shown };
       } finally { busy = false; }

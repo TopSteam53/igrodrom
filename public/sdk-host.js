@@ -162,11 +162,15 @@
     // События площадки для игры: пауза на время рекламы и продолжение.
     const push = (event) => { onPush?.(event); frame.contentWindow?.postMessage({ protocol: PROTOCOL, event }, '*'); };
 
-    async function advert(kind) {
+    async function advert(kind, afterLevel = false) {
       let opened = false;
-      const result = await ads[kind]({ open: () => { opened = true; push('pause'); } });
-      // «Продолжить» уходит после ответа: игра сначала узнаёт результат, потом снимается с паузы.
-      if (opened) setTimeout(() => push('resume'), 0);
+      let result;
+      try {
+        result = await ads[kind]({ afterLevel, open: () => { opened = true; push('pause'); } });
+      } finally {
+        // Игра сначала узнаёт результат, потом снимается с паузы.
+        if (opened) setTimeout(() => push('resume'), 0);
+      }
       if (kind === 'fullscreen') {
         if (result.shown) onAd('fullscreen');
         return { shown: !!result.shown };
@@ -183,6 +187,7 @@
           return { gameId, storage: store.kind, lang: 'ru', sdk: 1, player: p || { authorized: false, name: '', id: null } };
         }
         case 'adv.fullscreen': return advert('fullscreen');
+        case 'adv.levelComplete': return advert('fullscreen', true);
         case 'adv.rewarded': return advert('rewarded');
         case 'game.ready': case 'game.start': case 'game.stop': case 'game.input': onEvent(m.type); return null;
         case 'data.get': return store.get();

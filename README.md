@@ -164,7 +164,7 @@ docker compose start app
 Игры работают в песочнице без `localStorage` и cookie, поэтому сохраняют прогресс через SDK.
 
 - `public/sdk/v1.js` — подключается игрой: `Gamely.init()` → `sdk.data.get() / set(value) / clear()`,
-  `sdk.player`, `sdk.game.ready/start/stop()`, `sdk.ads.fullscreen() / rewarded()`, `sdk.leaderboard.*`,
+  `sdk.player`, `sdk.game.ready/start/stop()`, `sdk.ads.fullscreen() / levelComplete() / rewarded()`, `sdk.leaderboard.*`,
   `sdk.coins.balance() / spend(amount, title)`, `sdk.feedback.canReview() / request()`.
   Значение — любой JSON до 200 КБ; частые `set` склеиваются (не чаще 1 записи в секунду, последняя побеждает).
   Рекламу показывает площадка (`ADS_PROVIDER`); если сети или рекламы нет, полноэкранная не показывается, а награда за просмотр выдаётся сразу.
@@ -301,7 +301,9 @@ blender --background --factory-startup --python scripts/blender/starpatrol.py --
 - `ADS_PROVIDER` — сеть для полноэкранной рекламы и рекламы за награду: `none` (по умолчанию), `test`, `yandex`, `vk`, `google`;
   `ADS_BANNER` — сеть для баннера под игрой (по умолчанию та же).
 - `test` — тестовая реклама на 5 секунд: проверить весь путь до одобрения сети.
-- Частота: полноэкранная не чаще раза в `ADS_FULLSCREEN_INTERVAL` (60) секунд и не в первые `ADS_FIRST_DELAY` (30) секунд игры.
+- Частота по умолчанию: один полноэкранный показ за `ADS_FULLSCREEN_INTERVAL` (300) секунд. Обычный запрос доступен после `ADS_FIRST_DELAY` (90) секунд в видимой игре.
+- После прохождения уровня игра может вызвать `await sdk.ads.levelComplete()` перед переходом дальше. Метод учитывает общий интервал и возвращает `{ shown: false }`, когда показа нет. Переход на следующий уровень выполняется при любом результате.
+- Полноэкранный блок РСЯ внутри игры используется на телефонах с отдельным мобильным блоком.
   За награду — только по нажатию игрока; если сеть не умеет такой формат или её нет, награда выдаётся сразу,
   если реклама есть, но не догрузилась или её закрыли раньше — награды нет.
 - На время показа игра получает `pause`/`resume` (в Яндекс-играх — `game_api_pause`/`game_api_resume`, `onOpen` — когда реклама реально открылась).

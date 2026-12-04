@@ -53,7 +53,7 @@ test('полноэкранная реклама учитывает видимо�
   const script = fs.readFileSync(path.join(root, 'ads.js'), 'utf8');
   const storage = new Map();
   let now = 1_000_000;
-  async function gamePage() {
+  async function gamePage(touch = true) {
     let visibilityChange;
     let networkRequests = 0;
     let fill = false;
@@ -74,8 +74,8 @@ test('полноэкранная реклама учитывает видимо�
     vm.runInNewContext(script, {
       window, document: doc, setTimeout, clearTimeout,
       performance: { now: () => now }, Date: { now: () => now },
-      fetch: async () => ({ ok: true, json: async () => ({ ads: { provider: 'yandex', yandex: { fullscreenDesktop: 'block' } } }) }),
-      matchMedia: () => ({ matches: false }), navigator: { userAgent: '' },
+      fetch: async () => ({ ok: true, json: async () => ({ ads: { provider: 'yandex', yandex: { fullscreenTouch: 'touch-block', fullscreenDesktop: 'desktop-block' } } }) }),
+      matchMedia: () => ({ matches: touch }), navigator: { userAgent: '' },
     });
     const ads = window.IgrAds;
     await ads.ready;
@@ -110,6 +110,19 @@ test('полноэкранная реклама учитывает видимо�
   now += 1000;
   assert.equal((await second.ads.fullscreen()).shown, true);
   assert.equal(second.requests, 1);
+
+  now += 300_000;
+  const puzzle = await gamePage();
+  puzzle.setFill(); puzzle.ads.start();
+  assert.equal((await puzzle.ads.fullscreen({ afterLevel: true })).shown, true, 'готовый уровень — естественная пауза даже до 90 секунд');
+  assert.equal((await puzzle.ads.fullscreen({ afterLevel: true })).shown, false, 'следующий уровень учитывает общий интервал');
+  assert.equal(puzzle.requests, 1);
+
+  now += 300_000;
+  const desktop = await gamePage(false);
+  desktop.setFill(); desktop.ads.start(); now += 90_000;
+  assert.equal((await desktop.ads.fullscreen({ afterLevel: true })).shown, false);
+  assert.equal(desktop.requests, 0, 'на ПК РСЯ не запрашивается внутри страницы игры');
 });
 
 test('/api/config и /ads.txt', async () => {
@@ -536,4 +549,13 @@ test('реклама не показана (частота, нет сети): б
   } }));
   assert.deepEqual(ya, ['close'], 'реклама не досмотрена — награды нет');
   assert.deepEqual(counted, []);
+});
+
+test('завершённый уровень передаётся по SDK и не ждёт показа, если реклама недоступна', async () => {
+  const child = hosted({ fullscreen: async (hooks) => {
+    assert.equal(hooks.afterLevel, true);
+    return { shown: false };
+  } }, () => assert.fail('Несостоявшийся показ не засчитывается'));
+  const sdk = await child.Gamely.init();
+  assert.equal((await sdk.ads.levelComplete()).shown, false);
 });

@@ -307,7 +307,7 @@ function win(){
 var ov=$('ov');
 function next(){
   if(next.busy)return;next.busy=true;
-  var p=sdk?sdk.ads.fullscreen():Promise.resolve({shown:false});
+  var p=sdk?(sdk.ads.levelComplete?sdk.ads.levelComplete():sdk.ads.fullscreen()):Promise.resolve({shown:false});
   p.catch(function(){}).then(function(){next.busy=false;startLevel(level).then(save)});
 }
 function restart(){if(!ready||done)return;touched=true;startLevel(level).then(save)}

@@ -53,7 +53,7 @@
         bought: 0, auctions: 0, orders: 0, scamCaught: 0, scammed: 0, answered: 0, repairFail: 0 },
       // found — найденные вещи (коллекция), shelves — полки с полученной наградой, ach — полученные достижения,
       // up — уровни улучшений продавца, daily — серия подарков: последний день (ключ даты) и номер дня в серии.
-      // skills — уровни навыков, adPts — очки за показы рекламы VK, regulars — постоянные клиенты,
+      // skills — уровни навыков, adPts — очки за рекламные показы, regulars — постоянные клиенты,
       // market — барахолка, заказы, аукцион (js/market.js), shop — лавка, quests — задания дня.
       found: {}, shelves: {}, ach: {}, up: {}, daily: { last: null, day: 0, best: 0 },
       skills: {}, adPts: 0, regulars: [], market: {}, shop: { level: 0, at: 0 }, quests: null };
@@ -81,11 +81,21 @@
   }
 
   // ---------- реклама ----------
-  // Очко навыков — только за показ рекламы сети (VK): площадка отвечает shown. Своя заставка сайта («Gamely советует»)
-  // награду даёт, но shown у неё нет — очко не засчитывается (решение пользователя 30.10.2026).
+  const AD_PLAY_MS = 90_000;
+  const AD_IDLE_MS = 45_000;
+  const AD_INTERVAL_MS = 300_000;
+  const AD_RETRY_MS = 30_000;
+  let adPlayMs = 0;
+  let lastAdInput = -Infinity;
+  let lastAdTick = performance.now();
+  let nextAdAttempt = 0;
+  let adPending = false;
+  let pausedForAd = false;
+
+  // Очко навыков начисляется за подтверждённый показ сети.
   function networkAd() {
     state.adPts += 1;
-    toast('Реклама VK засчитана: +1 очко навыков', () => go('seller'));
+    toast('За рекламу начислено 1 очко навыков', () => go('seller'));
     progress(); save();
   }
   async function rewardedAd() {
@@ -94,8 +104,23 @@
     if (r && r.shown) networkAd();
     return !!(r && r.rewarded);
   }
-  function fullscreenAd() {
-    if (sdk) sdk.ads.fullscreen().then((r) => { if (r && r.shown) networkAd(); }).catch(() => {});
+  function tickAds() {
+    const time = performance.now();
+    const elapsed = Math.min(time - lastAdTick, 1000);
+    lastAdTick = time;
+    if (!sdk || document.hidden || pausedForAd || adPending || time - lastAdInput > AD_IDLE_MS) return;
+    adPlayMs += elapsed;
+    if (adPlayMs < AD_PLAY_MS || time < nextAdAttempt || ui.spinning ||
+        (ui.tab === 'market' && ui.market === 'auction')) return;
+    nextAdAttempt = time + AD_RETRY_MS;
+    adPending = true;
+    sdk.ads.fullscreen().then((result) => {
+      if (result?.shown) {
+        adPlayMs = 0;
+        nextAdAttempt = performance.now() + AD_INTERVAL_MS;
+        networkAd();
+      }
+    }).catch(() => {}).finally(() => { adPending = false; });
   }
 
   // ---------- покупатели ----------
@@ -491,7 +516,6 @@
     const done = () => {
       ui.drop = null; save(); renderCases();
       // Полноэкранная реклама — изредка, в паузе между кейсами; частоту дополнительно держит площадка.
-      if (state.stats.opened % 5 === 0) fullscreenAd();
     };
     $('take').onclick = () => { delete d.isNew; state.inv.unshift(d); toast(`«${it.title}» в инвентаре`); done(); };
     $('quick').onclick = () => { addMoney(quick); done(); };
@@ -753,7 +777,7 @@
       $('adPt').disabled = true;
       const before = state.adPts;
       await rewardedAd();
-      if (state.adPts === before) toast('Сейчас у сети VK нет рекламы, очко не засчитано. Попробуйте позже.');
+      if (state.adPts === before) toast('Сейчас реклама недоступна. Попробуйте позже.');
       if (ui.tab === 'seller') renderSeller();
     };
     view.onclick = (e) => {
@@ -926,6 +950,7 @@
 
   // Покупатели приходят по таймеру — и пока игрок в другой вкладке игры, и после возвращения в игру.
   setInterval(() => {
+    tickAds();
     for (const l of state.listings) if (!l.chat && l.buyerAt <= now()) arrive(l);
     if (ui.tab === 'sales') {
       if (state.listings.some((l) => l.chat && !view.querySelector(`[data-open="${l.chat}"]`))) renderSales(); else paintBars();
@@ -965,7 +990,19 @@
     go('cases');
     progress();
     if (giftState().ready) toast('Подарок дня ждёт: кнопка с подарком сверху', () => go('gift'));
-    sdk && sdk.game.ready();
+    if (sdk) {
+      const onAdInput = (event) => {
+        if (!event.isTrusted || pausedForAd) return;
+        const time = performance.now();
+        if (time - lastAdInput > AD_IDLE_MS) lastAdTick = time;
+        lastAdInput = time;
+      };
+      addEventListener('pointerdown', onAdInput, { passive: true });
+      addEventListener('keydown', onAdInput);
+      sdk.on('pause', () => { pausedForAd = true; });
+      sdk.on('resume', () => { pausedForAd = false; });
+      sdk.game.ready();
+    }
   }
   start();
 })();

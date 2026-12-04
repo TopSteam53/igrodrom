@@ -125,11 +125,13 @@
   // Площадка сама решает, показывать ли рекламу. Без рекламной сети полноэкранная не показывается,
   // а награду игрок получает сразу — игра не должна ломаться от того, что реклама не пришла.
   function hostedAds() {
+    function fullscreen(type) {
+      return request(type, null, AD_MS).then(function (r) { return { shown: !!(r && r.shown) }; },
+        function () { return { shown: false }; });
+    }
     return {
-      fullscreen: function () {
-        return request('adv.fullscreen', null, AD_MS).then(function (r) { return { shown: !!(r && r.shown) }; },
-          function () { return { shown: false }; });
-      },
+      fullscreen: function () { return fullscreen('adv.fullscreen'); },
+      levelComplete: function () { return fullscreen('adv.levelComplete'); },
       rewarded: function () {
         return request('adv.rewarded', null, AD_MS).then(function (r) { return { rewarded: !!(r && r.rewarded), shown: !!(r && r.shown) }; },
           function () { return { rewarded: false, shown: false }; });
@@ -321,6 +323,7 @@
       },
       ads: {
         fullscreen: function () { return Promise.resolve({ shown: false }); },
+        levelComplete: function () { return Promise.resolve({ shown: false }); },
         rewarded: function () { return Promise.resolve({ rewarded: true, shown: false }); },
       },
       game: { ready: noop, start: noop, stop: noop },
