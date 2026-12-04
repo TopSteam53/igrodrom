@@ -62,8 +62,10 @@
     <button type="button" data-go="games">Модерация</button>
     <button type="button" class="hidden" id="jamAdminMobileTab" data-go="gamejam">Геймджем</button>
     <details class="admin-more" id="adminMore"><summary>Ещё</summary>
-      <label for="paneSelect">Раздел админки</label><select id="paneSelect"></select>
-      <a href="/">Открыть сайт</a><a href="/cabinet">Кабинет разработчика</a>
+      <div class="admin-more-sheet">
+        <div id="adminMobileMenu"></div>
+        <div class="admin-more-links"><a href="/">Открыть сайт</a><a href="/cabinet">Кабинет разработчика</a></div>
+      </div>
     </details>
   </nav>
 
@@ -487,7 +489,7 @@ async function openPane(name, writeHistory = true) {
   document.querySelectorAll('#nav [data-pane], #adminModNav [data-go], #adminMobileBar [data-go]').forEach((b) => {
     const pane = b.dataset.pane || b.dataset.go;
     const mainModeration = b.id === 'adminModerationNav' || b.parentElement.id === 'adminMobileBar' && pane === 'games';
-    const active = mainModeration ? moderate : pane === name && !b.hasAttribute('data-collection');
+    const active = mainModeration ? moderate : pane === name && (!b.hasAttribute('data-collection') || gStatus === 'history');
     b.classList.toggle('on', active);
     if (active) {
       b.setAttribute('aria-current', 'page');
@@ -496,7 +498,6 @@ async function openPane(name, writeHistory = true) {
     } else b.removeAttribute('aria-current');
   });
   document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('hidden', p.id !== `pane-${name}`));
-  $('paneSelect').value = name;
   const paneUrl = `${location.pathname}${location.search}#${name}`;
   if (writeHistory && location.hash !== `#${name}`) history.pushState(null, '', paneUrl);
   else if (!writeHistory && location.hash !== `#${name}`) history.replaceState(null, '', paneUrl);
@@ -530,7 +531,9 @@ for (const id of ['adminModNav', 'adminMobileBar']) {
   $(id).onclick = (e) => { const b = e.target.closest('[data-go]'); if (b) jumpToPane(b, b.dataset.go); };
 }
 $('pane-overview').onclick = (e) => { const b = e.target.closest('[data-admin-go]'); if (b) jumpToPane(b, b.dataset.adminGo); };
-$('paneSelect').onchange = () => jumpToPane($('paneSelect'), $('paneSelect').value);
+document.addEventListener('pointerdown', (event) => {
+  if ($('adminMore').open && !event.target.closest('#adminMore')) $('adminMore').open = false;
+});
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && $('adminMore').open) {
     $('adminMore').open = false;
@@ -576,6 +579,18 @@ function gameDeveloperStatus(author, current) {
   return current.closedAt ? 'К выплате' : 'Предварительно';
 }
 
+function labelAdminRows(table) {
+  table.classList.add('admin-card-table');
+  const columns = [...table.tHead.rows[0].cells].map((cell) => cell.textContent.trim());
+  for (const row of table.tBodies[0].rows) {
+    let column = 0;
+    for (const cell of row.cells) {
+      if (column && cell.colSpan === 1 && cell.textContent.trim()) cell.dataset.label = columns[column];
+      column += cell.colSpan;
+    }
+  }
+}
+
 function renderGameDevelopers() {
   const developers = gameSettlement?.developers || [];
   const query = $('gameDeveloperSearch').value.trim().toLocaleLowerCase('ru');
@@ -587,6 +602,7 @@ function renderGameDevelopers() {
     <td class="n">${fmt(author.games.length)}</td><td class="n">${settlementRub(author.due)}</td>
     <td>${esc(gameDeveloperStatus(author, gameSettlement))}</td>
   </tr>`).join('') || `<tr><td colspan="4" class="mut">${query ? 'Разработчики не найдены' : 'В списке пока нет разработчиков'}</td></tr>`;
+  labelAdminRows($('gameSettlementAuthors').closest('table'));
 }
 $('gameDeveloperSearch').oninput = renderGameDevelopers;
 
@@ -616,6 +632,7 @@ function renderGameSettlement(data) {
       : esc(game.author)}</td><td>${game.statId}</td>
     <td class="n">${fmt(game.shows)}</td><td class="n">${settlementRub(game.revenue)}</td><td class="n">${settlementRub(game.due)}</td>
   </tr>`).join('') || '<tr><td colspan="6" class="mut">В отчёте пока нет показов с ID игры.</td></tr>';
+  labelAdminRows($('gameSettlementGames').closest('table'));
 }
 
 async function loadGameAds() {
@@ -643,6 +660,7 @@ async function loadGameAds() {
       ? `<td>${providers[row.provider]}, ${formats[row.format]}</td>${metrics.map(([key]) => `<td class="n">${fmt(row[key])}</td>`).join('')}`
       : '<td colspan="6" class="mut">За этот месяц событий пока нет</td>'}
   </tr>`).join('') || '<tr><td colspan="9" class="mut">В каталоге пока нет опубликованных игр</td></tr>';
+  labelAdminRows($('gameAdsRows').closest('table'));
 }
 $('gameAdsPeriod').onsubmit = (event) => {
   event.preventDefault();
@@ -722,6 +740,7 @@ async function showGameDeveloper(author, current) {
         </tr>`).join('') || '<tr><td colspan="4" class="mut">У разработчика пока нет игр</td></tr>'}
       </tbody></table>
     </div>`;
+  labelAdminRows(body.querySelector('table'));
   const buttons = [{ text: 'Закрыть', value: false }];
   if (current.closedAt && author.remaining > 0 && !author.paidOn) {
     buttons.push({ text: 'Отметить выплату', value: true, cls: 'primary' });
@@ -855,6 +874,7 @@ async function loadUsers() {
       <td>${ROLE[u.role]}${u.developer === 'approved' ? ', разработчик' : u.developer === 'pending' ? ', заявка' : ''}</td>
       <td class="n">${fmt(u.coins)}</td><td>${date(u.created_at)}</td><td>${u.last_seen_at ? when(u.last_seen_at) : '—'}</td></tr>`).join('')
       : '<tr><td colspan="5" class="mut">Никого не нашли.</td></tr>') + '</tbody>';
+  labelAdminRows($('uTable'));
   $('uPager').innerHTML = r.pages > 1 ? `<button class="btn sm" data-p="${r.page - 1}" ${r.page ? '' : 'disabled'}>Назад</button>
     <span class="mut">Страница ${r.page + 1} из ${r.pages}</span>
     <button class="btn sm" data-p="${r.page + 1}" ${r.page + 1 < r.pages ? '' : 'disabled'}>Дальше</button>` : '';
@@ -1243,6 +1263,7 @@ async function loadPayments() {
       <td class="n">${fmt(o.coins)}</td><td class="n">${rub(o.amount)}</td><td>${PAY[o.status] || o.status}</td><td class="mut mono">${esc(o.payment_id || '')}</td></tr>`).join('')
       : '<tr><td colspan="6" class="mut">Платежей пока нет.</td></tr>') +
     (paid.length ? `<tr class="total"><td colspan="3">Оплачено в списке</td><td class="n">${rub(paid.reduce((n, o) => n + o.amount, 0))}</td><td colspan="2"></td></tr>` : '') + '</tbody>';
+  labelAdminRows($('payTable'));
 }
 $('pTabs').onclick = (e) => {
   if (!e.target.dataset.s) return;
@@ -1688,6 +1709,7 @@ Igr.me().then(async (user) => {
   if (!user.canModerate) { location.replace('account.html'); return; }
   me = user;
   $('login').innerHTML = `${avatarHTML(user, 26)}<span class="user-name">${esc(user.name)}</span>`;
+  $('login').setAttribute('aria-label', `Профиль: ${user.name}`);
   $('login').classList.add('user-btn');
   $('roleBadge').textContent = user.isAdmin ? 'владелец' : 'модератор';
   $('roleBadge').classList.toggle('owner', user.isAdmin);
@@ -1697,10 +1719,16 @@ Igr.me().then(async (user) => {
     $('jamAdminTab').classList.remove('hidden');
     $('jamAdminMobileTab').classList.remove('hidden');
   }
-  const menu = [...document.querySelectorAll('#nav [data-pane]:not(#adminModerationNav):not([data-collection]), #adminModNav [data-go]')];
-  $('paneSelect').innerHTML = menu.map((button) => [button.dataset.pane || button.dataset.go, button.textContent.trim()])
-    .filter(([name]) => loaders[name] && (user.isAdmin || !ownerPanes.has(name)))
-    .map(([name, label]) => `<option value="${name}">${esc(label)}</option>`).join('');
+  for (const group of $('nav').querySelectorAll('.admin-nav-group, .admin-nav-tail')) {
+    if (group.classList.contains('hidden')) continue;
+    const buttons = [...group.querySelectorAll('button[data-pane]:not(.hidden)')]
+      .filter((button) => loaders[button.dataset.pane] && (user.isAdmin || !ownerPanes.has(button.dataset.pane)));
+    if (!buttons.length) continue;
+    const title = group.querySelector('summary')?.textContent || 'Сайт';
+    $('adminMobileMenu').insertAdjacentHTML('beforeend', `<section class="admin-more-group">
+      <h2>${esc(title)}</h2><div>${buttons.map((button) => `<button type="button" data-go="${button.dataset.pane}" ${button.hasAttribute('data-collection') ? 'data-collection' : ''}>${esc(button.textContent)}</button>`).join('')}</div>
+    </section>`);
+  }
   $('adm').hidden = false;
   const start = location.hash.slice(1);
   openPane(start || 'overview', false);
