@@ -28,6 +28,7 @@ const WEEK_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY = 864e5;
 // Легендарные предметы витрины (id из shop.js) — для достижения «Легенда». Строки из своего каталога, не от игрока.
 const LEGENDARY_SQL = () => ITEMS.filter((i) => i.tier === 'legendary').map((i) => `'${i.id}'`).join(', ') || "''";
+const SHOP_SQL = () => ITEMS.filter((i) => !i.invite).map((i) => `'${i.id}'`).join(', ') || "''";
 
 // Достижения аккаунта. done — условие по сводке progress(); goal — для счётчика «3 из 5» в профиле.
 // cat — раздел в профиле, tier — медаль (bronze/silver/gold), icon — рисунок медали (ACH_ICONS в public/app.js).
@@ -185,8 +186,8 @@ export function createRewards({
                             EXISTS (SELECT 1 FROM tournament_scores WHERE user_id = u.id) AS tourney,
                             (SELECT COUNT(*) FROM user_played_games WHERE user_id = u.id) AS games,
                             EXISTS (SELECT 1 FROM game_thanks WHERE user_id = u.id) AS thanks,
-                            (SELECT COUNT(*) FROM coin_ledger WHERE user_id = u.id AND kind = 'shop') AS shop,
-                            EXISTS (SELECT 1 FROM coin_ledger WHERE user_id = u.id AND kind = 'shop' AND ref IN (${LEGENDARY_SQL()})) AS legend
+                            (SELECT COUNT(*) FROM user_items WHERE user_id = u.id AND item IN (${SHOP_SQL()})) AS shop,
+                            EXISTS (SELECT 1 FROM user_items WHERE user_id = u.id AND item IN (${LEGENDARY_SQL()})) AS legend
                           FROM users u WHERE u.id = ?`),
     earned: db.prepare('SELECT key, at FROM player_achievements WHERE user_id = ?'),
     unseenAch: db.prepare('SELECT key FROM player_achievements WHERE user_id = ? AND seen_at IS NULL ORDER BY at'),

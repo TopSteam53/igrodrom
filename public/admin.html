@@ -920,7 +920,7 @@ async function openUser(id) {
     <h3>Монетки: история</h3>
     ${d.history.length ? `<table class="tbl"><tbody>${d.history.map((h) => `<tr><td>${KIND[h.kind] || esc(h.kind)}</td><td>${esc(h.title)}</td>
       <td class="mut">${when(h.created_at)}</td><td class="n ${h.delta > 0 ? 'plus' : ''}">${h.delta > 0 ? '+' : '−'}${fmt(Math.abs(h.delta))}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Пусто.</p>'}
-    ${d.orders ? `<h3>Покупки</h3>${d.orders.length ? `<table class="tbl"><tbody>${d.orders.map((o) => `<tr><td>${o.product === 'no_ads' ? '30 дней без рекламы' : Igr.coinsText(o.coins)}</td><td>${rub(o.amount)}</td>
+    ${d.orders ? `<h3>Покупки</h3>${d.orders.length ? `<table class="tbl"><tbody>${d.orders.map((o) => `<tr><td>${orderLabel(o)}</td><td>${rub(o.amount)}</td>
       <td>${PAY[o.status] || o.status}</td><td class="mut">${when(o.created_at)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Не покупал.</p>'}` : ''}`;
   body.onclick = async (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
@@ -1254,13 +1254,18 @@ $('hrList').onchange = async (e) => {
 
 // ---------- платежи ----------
 const PAY = { paid: 'оплачен', pending: 'ждёт оплаты', canceled: 'отменён' };
+function orderLabel(order) {
+  if (order.product === 'no_ads') return '30 дней без рекламы';
+  if (order.product === 'shop_item') return esc(order.itemTitle || 'Предмет витрины');
+  return Igr.coinsText(order.coins);
+}
 let pStatus = 'all';
 async function loadPayments() {
   const { orders } = await api('GET', `/api/admin/payments?status=${pStatus}`);
   const paid = orders.filter((o) => o.status === 'paid');
   $('payTable').innerHTML = `<thead><tr><th>Когда</th><th>Игрок</th><th>Покупка</th><th class="n">Сумма</th><th>Статус</th><th>Платёж ЮKassa</th></tr></thead><tbody>` +
     (orders.length ? orders.map((o) => `<tr class="click" data-user="${o.user_id}"><td>${when(o.created_at)}</td><td>${esc(o.name)}<div class="mut">${esc(o.email)}</div></td>
-      <td>${o.product === 'no_ads' ? '30 дней без рекламы' : Igr.coinsText(o.coins)}</td><td class="n">${rub(o.amount)}</td><td>${PAY[o.status] || o.status}</td><td class="mut mono">${esc(o.payment_id || '')}</td></tr>`).join('')
+      <td>${orderLabel(o)}</td><td class="n">${rub(o.amount)}</td><td>${PAY[o.status] || o.status}</td><td class="mut mono">${esc(o.payment_id || '')}</td></tr>`).join('')
       : '<tr><td colspan="6" class="mut">Платежей пока нет.</td></tr>') +
     (paid.length ? `<tr class="total"><td colspan="3">Оплачено в списке</td><td class="n">${rub(paid.reduce((n, o) => n + o.amount, 0))}</td><td colspan="2"></td></tr>` : '') + '</tbody>';
   labelAdminRows($('payTable'));
@@ -1369,8 +1374,8 @@ async function loadShopStats() {
     kpi('Предметов в витрине', fmt(shData.items.length), `${fmt(shData.items.filter((i) => i.anim).length)} анимированных`),
   ].join('');
   renderShopStats();
-  $('shRecent').innerHTML = shData.recent.length ? `<thead><tr><th>Кто</th><th>Что</th><th class="n">Монеток</th><th>Когда</th></tr></thead><tbody>${shData.recent.map((r) =>
-    `<tr class="click" data-user="${r.user_id}"><td>${esc(r.name)}</td><td>${esc(itemTitle(r.item))}</td><td class="n">${fmt(r.coins)}</td><td>${when(r.created_at)}</td></tr>`).join('')}</tbody>`
+  $('shRecent').innerHTML = shData.recent.length ? `<thead><tr><th>Кто</th><th>Что</th><th>Способ оплаты</th><th>Когда</th></tr></thead><tbody>${shData.recent.map((r) =>
+    `<tr class="click" data-user="${r.user_id}"><td>${esc(r.name)}</td><td>${esc(itemTitle(r.item))}</td><td>${r.coins ? Igr.coinsText(r.coins) : 'ЮKassa'}</td><td>${when(r.created_at)}</td></tr>`).join('')}</tbody>`
     : '<tbody><tr><td class="mut">Покупок пока не было.</td></tr></tbody>';
 }
 function renderShopStats() {
@@ -1380,7 +1385,7 @@ function renderShopStats() {
     .sort((a, b) => b.sold - a.sold || b.owners - a.owners || (b.price || 0) - (a.price || 0));
   $('shTable').innerHTML = `<thead><tr><th>Предмет</th><th class="n">Цена</th><th class="n">Продано</th><th class="n">Монеток</th><th class="n">Есть у</th><th class="n">Носят</th><th>Последняя покупка</th></tr></thead><tbody>${list.map((i) =>
     `<tr><td><div class="u-cell">${itemArt(i)}<div><b>${esc(i.title)}</b><div class="mut">${SLOT_ONE[i.slot]}, ${tierWord(i)}${i.anim ? ', анимация' : ''}</div></div></div></td>
-      <td class="n">${i.invite ? `${i.invite} друзей` : fmt(i.price)}</td><td class="n">${fmt(i.sold)}</td><td class="n">${fmt(i.coins)}</td>
+      <td class="n">${i.invite ? `${i.invite} друзей` : rub(i.rubles)}</td><td class="n">${fmt(i.sold)}</td><td class="n">${fmt(i.coins)}</td>
       <td class="n">${fmt(i.owners)}</td><td class="n">${fmt(i.wearing)}</td><td>${i.last_at ? when(i.last_at) : '<span class="mut">—</span>'}</td></tr>`).join('')}</tbody>`;
 }
 $('shTabs').onclick = (e) => { const b = e.target.closest('[data-slot]'); if (b) { shSlot = b.dataset.slot; renderShopStats(); } };

@@ -302,7 +302,7 @@ export function createApp({
     db, now, dayOf: (t) => stats.dayOf(t), send, readJson, HttpError, requireModerator, isAdmin, isModerator, admins, logAction,
     studioEmail: STUDIO_EMAIL, avatars, economy,
   });
-  const shop = createShop({ db, now, send, readJson, HttpError, requireUser, economy, avatars });
+  const shop = createShop({ db, now, send, readJson, HttpError, requireUser, economy, avatars, createLimiter, ads, yookassa });
   const challenges = createGameChallenges({ db, economy, now, send, readJson, HttpError, requireUser, currentUser, approvedGame });
   const partners = createPartners({
     db, now, dayOf: (t) => stats.dayOf(t), send, readJson, HttpError, requireUser, requireOwner, cookies, secureCookies, economy,

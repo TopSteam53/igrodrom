@@ -635,7 +635,7 @@
     async rewarded(hooks = {}) {
       await ready;
       await leaveFrameFullscreen();
-      const p = PROVIDERS[gameTracking?.rewardedProvider ?? config.provider];
+      const p = hooks.shop ? yandex : PROVIDERS[gameTracking?.rewardedProvider ?? config.provider];
       if (busy) return { rewarded: false, shown: false };
       if (!p || !p.rewarded) return { rewarded: true, shown: false };
       busy = true;

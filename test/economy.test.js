@@ -7,9 +7,11 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server/app.js';
 import { yookassaFromEnv } from '../server/economy.js';
+import { adsFromEnv } from '../server/config.js';
 import { sniffImage } from '../server/images.js';
 
 let server, base, dataDir, publicDir;
+let clockOffset = 0;
 const payments = new Map(); // подставная ЮKassa: id → платёж
 const calls = [];
 
@@ -37,6 +39,8 @@ before(async () => {
   server = createApp({
     dataDir, publicDir, adminEmails: ['owner@test.ru'], siteUrl: 'https://igry.test',
     yookassa: yookassaFromEnv({ YOOKASSA_SHOP_ID: '12345', YOOKASSA_SECRET_KEY: 'test_secret', YOOKASSA_RECEIPT: '1' }),
+    ads: adsFromEnv({ ADS_YANDEX_REWARDED_DESKTOP: 'R-A-000001-3' }),
+    now: () => Date.now() + clockOffset,
     fetchImpl: fakeKassa,
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -157,6 +161,61 @@ test('оплачиваемый старый заказ монеток испол
   assert.equal(s.data.order.product, 'coins');
   assert.equal(s.data.coins, 150);
   assert.equal(s.data.noAdsUntil, 0);
+});
+
+test('витрина: цена задаётся сервером, неоплаченный заказ возобновляется, оплаченный предмет выдаётся один раз', async () => {
+  const p = await player('shop-checkout@test.ru');
+  const item = 'frame:dashed';
+  const request = { product: 'shop_item', item, amount: 1 };
+  assert.equal((await p('POST', '/api/coins/orders', { ...request, item: 'frame:soul' })).status, 400);
+  const r = await p('POST', '/api/coins/orders', request);
+  assert.equal(r.status, 201);
+  assert.equal(r.data.order.amount, 49);
+  assert.equal(r.data.order.item, item);
+  const orderId = r.data.order.id;
+  const pay = [...payments.values()].at(-1);
+  assert.deepEqual(pay.amount, { value: '49.00', currency: 'RUB' });
+  assert.equal(JSON.parse(calls.findLast((call) => call.init.method === 'POST').init.body).confirmation.return_url,
+    `https://igry.test/account.html?order=${orderId}#shop`);
+  assert.equal((await p('POST', '/api/coins/orders', request)).data.order.id, orderId);
+  assert.equal((await p('POST', '/api/shop/views', { item })).status, 409);
+  assert.equal((await p('GET', '/api/shop')).data.items.find((entry) => entry.id === item).owned, false);
+
+  Object.assign(pay, { status: 'succeeded', paid: true });
+  await Promise.all([webhook(pay.id), p('GET', `/api/coins/orders/${orderId}`)]);
+  assert.equal((await p('GET', `/api/coins/orders/${orderId}`)).data.order.status, 'paid');
+  const shop = (await p('GET', '/api/shop')).data;
+  assert.equal(shop.items.find((entry) => entry.id === item).owned, true);
+  assert.equal(shop.coins, 50);
+  assert.equal((await p('POST', '/api/coins/orders', request)).status, 409);
+  assert.equal((await p('POST', '/api/shop/equip', { slot: 'frame', item })).status, 200);
+});
+
+test('витрина: только законченные просмотры продвигают предмет, чужие и повторные билеты не засчитываются', async () => {
+  const p = await player('rewarded-buyer@test.ru');
+  const other = await player('rewarded-other@test.ru');
+  const item = 'frame:dashed';
+  const progress = (data) => data.items.find((entry) => entry.id === item);
+  assert.equal((await p('POST', '/api/shop/views', { item: 'frame:soul' })).status, 400);
+  const attempt = await p('POST', '/api/shop/views', { item });
+  assert.equal(attempt.status, 201);
+  const ticket = attempt.data.ticket;
+  assert.equal((await p('POST', '/api/shop/views', { item })).status, 409);
+  assert.equal((await p('POST', '/api/coins/orders', { product: 'shop_item', item })).status, 409);
+  assert.equal((await other('POST', '/api/shop/views/complete', { ticket, rewarded: true })).status, 404);
+  assert.equal((await p('POST', '/api/shop/views/complete', { ticket, rewarded: true })).status, 409);
+  assert.equal(progress((await p('POST', '/api/shop/views/complete', { ticket, rewarded: false })).data).views, 0);
+
+  for (let count = 1; count <= 2; count++) {
+    const { ticket: completed } = (await p('POST', '/api/shop/views', { item })).data;
+    clockOffset += 6000;
+    const result = await p('POST', '/api/shop/views/complete', { ticket: completed, rewarded: true });
+    assert.equal(result.status, 200);
+    assert.equal(progress(result.data).views, count);
+    assert.equal(progress(result.data).owned, count === 2);
+    assert.equal(progress((await p('POST', '/api/shop/views/complete', { ticket: completed, rewarded: true })).data).views, count);
+  }
+  assert.equal((await p('POST', '/api/shop/views', { item })).status, 409);
 });
 
 // Картинки 64×64 разных форматов: только заголовки, тела хватает для проверки размеров.

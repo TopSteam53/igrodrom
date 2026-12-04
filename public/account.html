@@ -127,12 +127,10 @@
     <div class="panel shop-stage" id="shopStage">
       <div class="stage-look" id="stageLook"></div>
       <div class="stage-info" id="stageInfo" aria-live="polite"></div>
-      <div class="shop-balance" id="shopBalance" aria-live="polite"></div>
     </div>
     <div class="shop-tabs" role="tablist" aria-label="Разделы витрины" id="shopTabs"></div>
     <section class="panel shop-list" id="shopList"></section>
-    <p class="mut shop-foot">Всё в витрине — только оформление: в играх оно ничего не даёт. Купленное остаётся на аккаунте,
-      монетки за него не возвращаются, передать его другому игроку нельзя. <a href="terms.html#coins">Правила</a></p>
+    <p class="mut shop-foot">Предметы оформляют профиль и остаются на аккаунте. <a href="terms.html#profile-shop">Условия витрины</a></p>
     <div class="shop-bar hidden" id="shopBar" aria-live="polite"></div>
   </div>
 
@@ -147,6 +145,7 @@
 </div></footer>
 
 <script src="app.js"></script>
+<script src="ads.js?v=profile-shop-1"></script>
 <script>
 const { $, esc, fmt, me, fromApi, cardHTML, avatarHTML, nameHTML, coinsText, COIN_SVG, dialog, toast } = Igr;
 const PRESETS = 16;
@@ -213,8 +212,7 @@ me().then(async (u) => {
   $('dev').innerHTML = DEV[user.canPublish ? 'approved' : user.developer]();
   const cfg = await Igr.config();
   $('verify').classList.toggle('hidden', user.emailVerified || !cfg.mail);
-  await loadCoins();
-  renderNoAds();
+  loadCoins().then(renderNoAds).catch((error) => toast(error.message, 'err'));
   checkOrder();
   loadRewards();
   loadShop();
@@ -229,7 +227,7 @@ const dateTime = (t) => new Date(t).toLocaleString('ru-RU', { day: 'numeric', mo
 let noAdsPass = null;
 
 async function loadCoins() {
-  const c = await (await fetch('/api/me/coins')).json();
+  const c = await shopApi('/api/me/coins');
   noAdsPass = c.noAdsPass;
   Igr.setCoins(c.coins);
   if (shop2) { shop2.coins = c.coins; renderShop(); }
@@ -408,20 +406,28 @@ $('inviteUrl').onfocus = (e) => e.target.select();
 async function checkOrder() {
   const id = new URLSearchParams(location.search).get('order');
   if (!/^[0-9a-f]{16}$/.test(id || '')) return;
-  openTab('coins', true);
+  const tab = location.hash === '#shop' ? 'shop' : 'coins';
+  openTab(tab, true);
   for (let i = 0; i < 10; i++) {
     const r = await fetch(`/api/coins/orders/${id}`);
     if (!r.ok) return;
     const { order, noAdsUntil } = await r.json();
     if (order.status === 'paid') {
-      history.replaceState(null, '', `${location.pathname}#coins`);
+      history.replaceState(null, '', `${location.pathname}#${tab}`);
+      if (order.product === 'shop_item') {
+        await loadShop();
+        const item = shop2?.items.find((it) => it.id === order.item);
+        if (item) { shopCat = item.slot; tryOn = { it: item, slot: item.slot }; renderShop(); }
+        toast(item ? `Открыто: ${item.title}` : 'Предмет добавлен в витрину');
+        return;
+      }
       user.noAdsUntil = noAdsUntil;
       renderNoAds();
       toast(order.product === 'no_ads' ? 'Оплата прошла. Реклама отключена.' : `Оплата прошла: +${coinsText(order.coins)}`);
       return loadCoins();
     }
     if (order.status === 'canceled') {
-      history.replaceState(null, '', `${location.pathname}#coins`);
+      history.replaceState(null, '', `${location.pathname}#${tab}`);
       toast('Оплата отменена, деньги не списаны');
       return;
     }
@@ -431,11 +437,13 @@ async function checkOrder() {
 }
 
 // ---------- витрина ----------
-// Рамки, аватарки, значки и цвета имени за монетки (server/shop.js). Клик по предмету — примерка: он сразу виден
+// Рамки, аватарки, значки и цвета имени (server/shop.js). Клик по предмету — примерка: он сразу виден
 // на вас в «примерочной» наверху (на телефоне — в полосе внизу), там же кнопка «Купить» или «Надеть».
 // «Без рамки», «Обычный», «Без значка» снимают надетое.
 let shop2 = null;
 let shopCat = 'frame';
+let shopBusy = false;
+let shopView = null;
 let tryOn = null; // { slot, it } — что примеряется (it = null — «без …»); null — как сейчас
 const NOUN = { frame: 'Рамка', color: 'Цвет имени', icon: 'Значок', avatar: 'Аватарка' };
 const NONE = { frame: 'Без рамки', color: 'Обычный', icon: 'Без значка' };
@@ -457,11 +465,14 @@ const badgeHTML = (title) => `<span class="p-badge">${BADGE_SVG}${esc(title)}</s
 async function shopApi(path, body) {
   const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'Не получилось');
+  if (!r.ok) throw Object.assign(new Error(data.error || 'Не получилось'), { status: r.status });
   return data;
 }
 async function loadShop() {
-  try { applyShop(await shopApi('/api/shop')); } catch {}
+  try { applyShop(await shopApi('/api/shop')); }
+  catch {
+    if (!shop2) $('shopList').innerHTML = '<p>Не удалось загрузить витрину.</p><button class="btn sm" type="button" data-shop-retry>Повторить</button>';
+  }
 }
 function applyShop(s) {
   shop2 = s;
@@ -493,19 +504,19 @@ function itemTile(slot, it) {
   const sel = tryOn && tryOn.slot === slot && (tryOn.it?.id ?? null) === (it?.id ?? null);
   const status = on ? `<span class="item-s">${BADGE_SVG}Надето</span>`
     : it?.invite && !it.owned ? `<span class="item-s lock">${LOCK_SVG}${fmt(Math.min(shop2.friends, it.invite))} из ${it.invite} друзей</span>`
-    : !it || it.owned ? `<span class="item-s">${it ? (it.invite ? 'Открыто' : 'Куплено') : 'Бесплатно'}</span>`
-    : `<span class="item-s price${shop2.coins < it.price ? ' short' : ''}">${COIN_SVG}${fmt(it.price)}</span>`;
+    : !it || it.owned ? `<span class="item-s">${it ? 'Открыто' : 'Бесплатно'}</span>`
+    : `<span class="item-s price">${shop2.payments ? `${fmt(it.rubles)} ₽` : ''}</span>`;
   const title = it ? it.title : NONE[slot];
   const cls = ['item', it ? `t-${it.tier}` : '', on ? 'on' : '', sel ? 'sel' : ''].filter(Boolean).join(' ');
   return `<button type="button" class="${cls}" data-slot="${slot}" data-item="${it ? esc(it.id) : ''}" aria-pressed="${!!sel}"
-    aria-label="${esc(`${NOUN[slot]}: ${title}`)}${it ? `, ${esc(tierText(it).toLowerCase())}` : ''}${it && !it.owned ? `, ${esc(coinsText(it.price))}` : ''}${on ? ', надето' : ''}">
+    aria-label="${esc(`${NOUN[slot]}: ${title}`)}${it ? `, ${esc(tierText(it).toLowerCase())}` : ''}${on ? ', надето' : ''}">
     ${it?.anim && !it.owned && !it.invite ? '<span class="item-new">Новинка</span>' : ''}
     <span class="item-art">${itemArt(slot, it)}</span><span class="item-t">${esc(title)}</span>
     ${it && it.tier !== 'common' ? `<span class="item-tier">${esc(tierText(it))}</span>` : ''}${status}</button>`;
 }
 
 // Примерочная: вы с примеряемым предметом и что с ним можно сделать. compact — полоса внизу на телефоне.
-function stageActions() {
+function stageActions(compact = false) {
   if (!tryOn) return '';
   const { slot, it } = tryOn;
   const reset = '<button type="button" class="btn sm ghost" data-act="reset">Как сейчас</button>';
@@ -520,17 +531,20 @@ function stageActions() {
   if (it.invite) {
     return `<a class="btn sm primary" href="#invite">Позвать друзей</a><span class="stage-ok">${LOCK_SVG}${fmt(Math.min(shop2.friends, it.invite))} из ${it.invite} друзей</span>${reset}`;
   }
-  if (shop2.coins < it.price) {
-    return `<button type="button" class="btn sm" data-act="short">Не хватает ${fmt(it.price - shop2.coins)} ${COIN_SVG}</button>${reset}`;
-  }
-  return `<button type="button" class="btn sm primary" data-act="buy">Купить за ${fmt(it.price)} ${COIN_SVG}</button>${reset}`;
+  if (!shop2.payments && !shop2.rewarded) return '<span class="mut">Способы получения пока недоступны</span>';
+  const disabled = shopBusy ? 'disabled' : '';
+  if (compact) return `<button type="button" class="btn sm primary" data-act="choose" ${disabled}>Получить</button>`;
+  const pay = shop2.payments ? `<button type="button" class="btn sm primary" data-act="pay" ${disabled}>Купить за ${fmt(it.rubles)} ₽</button>` : '';
+  const watch = shop2.rewarded ? `<button type="button" class="btn sm" data-act="watch" ${disabled}>${shopView ? 'Проверить просмотр' : 'Смотреть рекламу'}</button>` : '';
+  return `${pay}${watch}${reset}`;
 }
 function stageText() {
   if (!tryOn) return '<p class="stage-cap">Так вас видят другие</p><p class="mut stage-hint">Нажмите на любой предмет — он сразу появится на вас.</p>';
   const { slot, it } = tryOn;
   if (!it) return `<p class="stage-cap">${esc(NONE[slot])}</p>`;
   return `<p class="stage-cap">${esc(it.title)}</p><p class="stage-tags"><span class="tier t-${it.tier}">${esc(tierText(it))}</span>
-    <span class="mut">${esc(NOUN[slot].toLowerCase())}${it.anim ? ', анимированн' + (slot === 'icon' || slot === 'color' ? 'ый' : 'ая') : ''}</span></p>`;
+    <span class="mut">${esc(NOUN[slot].toLowerCase())}${it.anim ? ', анимированн' + (slot === 'icon' || slot === 'color' ? 'ый' : 'ая') : ''}</span></p>
+    ${!it.owned && !it.invite && shop2.rewarded ? `<p class="mut stage-hint">Досмотрено ${it.views} из ${it.viewsNeeded}. Предмет откроется после всех просмотров.</p>` : ''}`;
 }
 function renderStage() {
   const look = tryOn ? lookWith(tryOn.it, tryOn.slot) : user;
@@ -539,11 +553,9 @@ function renderStage() {
   $('shopStage').className = `panel shop-stage st-${tier}`;
   $('stageLook').innerHTML = `<div class="stage-ava">${avatarHTML(look, 112)}</div>${nameLine}`;
   $('stageInfo').innerHTML = `${stageText()}<div class="stage-acts">${stageActions()}</div>`;
-  $('shopBalance').innerHTML = `${COIN_SVG}<span>${fmt(shop2.coins)}</span>`;
-  $('shopBalance').setAttribute('aria-label', `На счёте ${coinsText(shop2.coins)}`);
   const bar = $('shopBar');
   bar.classList.toggle('hidden', !tryOn);
-  if (tryOn) bar.innerHTML = `${avatarHTML(look, 52)}<div class="bar-mid">${nameHTML(look, 'b')}<span class="mut">${tryOn.it ? esc(tryOn.it.title) : esc(NONE[tryOn.slot])}</span></div><div class="stage-acts">${stageActions()}</div>`;
+  if (tryOn) bar.innerHTML = `${avatarHTML(look, 52)}<div class="bar-mid">${nameHTML(look, 'b')}<span class="mut">${tryOn.it ? esc(tryOn.it.title) : esc(NONE[tryOn.slot])}</span></div><div class="stage-acts">${stageActions(true)}</div>`;
 }
 function renderList() {
   const [, , about] = CATS.find(([c]) => c === shopCat);
@@ -581,29 +593,50 @@ async function shopAct(act) {
   if (act === 'reset') { tryOn = null; return renderShop(); }
   if (act === 'unequip') return applyShop(await shopApi('/api/shop/equip', { slot, item: null }));
   if (act === 'equip') return applyShop(await shopApi('/api/shop/equip', { slot, item: it.id }));
-  const preview = `<div class="shop-look" style="margin:4px 0 14px">${avatarHTML(lookWith(it), 64)}<div class="shop-look-name">${nameHTML(lookWith(it), 'b')}</div></div>`;
-  if (act === 'short') {
-    const go = await dialog({
-      title: `Не хватает ${coinsText(it.price - shop2.coins)}`,
-      html: `${preview}<p>«${esc(it.title)}» стоит ${coinsText(it.price)}, на счёте ${coinsText(shop2.coins)}.
-        Монетки приходят за вход каждый день, за достижения и за турнир недели.</p>`,
-      buttons: [{ text: 'Закрыть', value: null }, { text: 'Где взять монетки', value: true, cls: 'primary' }],
+  if (!it || it.owned || it.invite || shopBusy) return;
+  shopBusy = true;
+  renderStage();
+  try {
+    const buttons = [{ text: 'Отмена', value: null }];
+    if (shop2.payments && act !== 'watch') buttons.push({ text: `Оплатить ${fmt(it.rubles)} ₽`, value: 'pay', cls: 'primary' });
+    if (shop2.rewarded && act === 'choose') buttons.push({ text: shopView ? 'Проверить просмотр' : 'Смотреть рекламу', value: 'watch' });
+    const choice = act === 'watch' ? 'watch' : await dialog({
+      title: it.title,
+      html: act === 'pay'
+        ? '<p>Разовая оплата через ЮKassa. Предмет останется на вашем аккаунте.</p>'
+        : `<p>Досмотрено ${it.views} из ${it.viewsNeeded}. За каждый полный просмотр засчитывается один шаг.</p>`,
+      buttons,
     });
-    if (go) openTab('rewards');
-    return;
+    if (choice === 'pay') {
+      const { confirmation_url } = await shopApi('/api/coins/orders', { product: 'shop_item', item: it.id });
+      location.href = confirmation_url;
+    }
+    if (choice === 'watch') {
+      if (!shopView) {
+        const { ticket } = await shopApi('/api/shop/views', { item: it.id });
+        const startedAt = performance.now();
+        const { rewarded } = await IgrAds.rewarded({ shop: true });
+        shopView = { ticket, rewarded, item: it.id };
+        const delay = 3000 - (performance.now() - startedAt);
+        if (rewarded && delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+      const attempt = shopView;
+      try {
+        const updated = await shopApi('/api/shop/views/complete', { ticket: attempt.ticket, rewarded: attempt.rewarded });
+        shopView = null;
+        applyShop(updated);
+        const unlocked = updated.items.find((entry) => entry.id === attempt.item);
+        toast(!attempt.rewarded ? 'Просмотр не засчитан. Попробуйте позже.'
+          : unlocked.owned ? `Открыто: ${unlocked.title}` : `Засчитано ${unlocked.views} из ${unlocked.viewsNeeded}`);
+      } catch (error) {
+        if (error.status === 404 || error.status === 410) shopView = null;
+        throw error;
+      }
+    }
+  } finally {
+    shopBusy = false;
+    renderStage();
   }
-  if (act !== 'buy') return;
-  const ok = await dialog({
-    title: `${NOUN[slot]} «${it.title}»`,
-    html: `${preview}<p>Стоит ${coinsText(it.price)}, после покупки останется ${coinsText(shop2.coins - it.price)}.
-      Купленное остаётся у вас: снять и надеть снова можно когда угодно.</p>`,
-    buttons: [{ text: 'Отмена', value: false }, { text: `Купить за ${fmt(it.price)}`, value: true, cls: 'primary' }],
-  });
-  if (!ok) return;
-  applyShop(await shopApi('/api/shop/buy', { item: it.id }));
-  applyShop(await shopApi('/api/shop/equip', { slot, item: it.id }));
-  toast(`Куплено и надето: ${it.title}`, 'ok');
-  Igr.checkNews(true); // покупка могла дать достижение
 }
 $('shopTabs').onclick = (e) => {
   const b = e.target.closest('[data-cat]');
@@ -619,6 +652,7 @@ $('shopTabs').onkeydown = (e) => {
   $('shopTabs').querySelector('[aria-selected="true"]').focus();
 };
 $('shopList').onclick = async (e) => {
+  if (e.target.closest('[data-shop-retry]')) return loadShop();
   const t = e.target.closest('[data-slot]');
   if (t) {
     const it = t.dataset.item ? shop2.items.find((i) => i.id === t.dataset.item) : null;

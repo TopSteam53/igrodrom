@@ -1,4 +1,4 @@
-// Витрина: игрок тратит монетки на то, как он выглядит на сайте. Рамка вокруг аватарки, цвет имени, значок перед
+// Витрина: оформление профиля за оплату или просмотры рекламы. Рамка вокруг аватарки, цвет имени, значок перед
 // именем, зверь из платного набора (public/avatars/17–32.svg, 25–32 — анимированные). Ещё можно показать рядом
 // с именем одно своё достижение — это бесплатно. Всё только для вида: в играх ничего не даёт, на деньги не меняется,
 // другим не передаётся.
@@ -6,6 +6,7 @@
 // Купленное — в user_items, надетое — в users.frame, users.name_color, users.icon, users.badge; платный зверь
 // надевается как обычная аватарка (users.avatar = 'p:<n>'). Списание пишется в coin_ledger с kind = 'shop'.
 // anim: true — анимированный предмет (дорогие, с 27.10.2026). Редкость считается по цене (tierOf).
+import { randomBytes } from 'node:crypto';
 import { ACHIEVEMENTS } from './rewards.js';
 
 // Рамки рисует public/app.js (avatarHTML: FRAME_ART и анимированные FRAME_FX), значки — ICON_ART там же,
@@ -63,6 +64,14 @@ export const PREMIUM_AVATARS = [
 // Редкость — по цене: так её не нужно помнить при добавлении предмета.
 export const TIERS = ['common', 'rare', 'epic', 'legendary'];
 export const tierOf = (price) => (price >= 900 ? 'legendary' : price >= 450 ? 'epic' : price >= 200 ? 'rare' : 'common');
+const OFFERS = {
+  common: { rubles: 49, viewsNeeded: 2 },
+  rare: { rubles: 99, viewsNeeded: 4 },
+  epic: { rubles: 149, viewsNeeded: 6 },
+  legendary: { rubles: 199, viewsNeeded: 10 },
+};
+export const SHOP_ATTEMPT_MS = 3 * 60_000;
+const VIEW_MIN_MS = 3000;
 
 // Каталог: id вида «слот:что». Цена — в монетках.
 const entry = (slot, key, x, extra = {}) => ({ id: `${slot}:${key}`, slot, key, title: x.title, price: x.price,
@@ -81,6 +90,10 @@ export const ITEMS = [
   ...INVITE_ITEMS.map((it) => ({ ...it, price: 0, tier: 'exclusive', anim: true, invite: it.friends })),
 ];
 const ITEM = new Map(ITEMS.map((i) => [i.id, i]));
+export function shopOffer(id) {
+  const item = ITEM.get(id);
+  return item && !item.invite ? { ...item, ...OFFERS[item.tier] } : null;
+}
 const SLOT_NOUN = { frame: 'рамка', color: 'цвет имени', icon: 'значок', avatar: 'аватарка' };
 const FRAME_IDS = new Set(ITEMS.filter((i) => i.slot === 'frame').map((i) => i.key));
 const COLOR_IDS = new Set(NAME_COLORS.map((c) => c.id));
@@ -111,6 +124,16 @@ export function migrateShop(db) {
       bought_at INTEGER NOT NULL,
       PRIMARY KEY (user_id, item)
     );
+    CREATE TABLE IF NOT EXISTS shop_ad_views (
+      id          TEXT PRIMARY KEY,
+      user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      item        TEXT NOT NULL,
+      started_at  INTEGER NOT NULL,
+      finished_at INTEGER,
+      rewarded    INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS shop_ad_views_user ON shop_ad_views(user_id, started_at);
+    CREATE INDEX IF NOT EXISTS shop_ad_views_progress ON shop_ad_views(user_id, item) WHERE rewarded = 1;
   `);
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   const add = (name, ddl) => { if (!cols.includes(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${ddl}`); };
@@ -120,7 +143,9 @@ export function migrateShop(db) {
   add('badge', 'TEXT');      // достижение рядом с именем (key из ACHIEVEMENTS)
 }
 
-export function createShop({ db, now, send, readJson, HttpError, requireUser, economy, avatars }) {
+export function createShop({ db, now, send, readJson, HttpError, requireUser, economy, avatars, createLimiter, ads, yookassa }) {
+  const rewardedAvailable = !!(ads.yandex?.rewardedDesktop || ads.yandex?.rewardedTouch);
+  const viewLimiter = createLimiter({ max: 30, windowMs: 15 * 60_000 });
   const q = {
     user: db.prepare('SELECT id, coins, avatar, frame, name_color, icon, badge FROM users WHERE id = ?'),
     owned: db.prepare('SELECT item, bought_at FROM user_items WHERE user_id = ?'),
@@ -132,6 +157,14 @@ export function createShop({ db, now, send, readJson, HttpError, requireUser, ec
     setIcon: db.prepare('UPDATE users SET icon = ? WHERE id = ?'),
     setBadge: db.prepare('UPDATE users SET badge = ? WHERE id = ?'),
     friends: db.prepare("SELECT COUNT(*) AS n FROM invites WHERE inviter_id = ? AND status = 'rewarded'"),
+    pendingPayment: db.prepare(`SELECT 1 FROM coin_orders WHERE user_id = ? AND item = ? AND product = 'shop_item'
+      AND (status = 'pending' OR (status = 'new' AND created_at > ?))`),
+    activeView: db.prepare('SELECT 1 FROM shop_ad_views WHERE user_id = ? AND finished_at IS NULL AND started_at > ?'),
+    insertView: db.prepare('INSERT INTO shop_ad_views (id, user_id, item, started_at) VALUES (?, ?, ?, ?)'),
+    viewTicket: db.prepare('SELECT * FROM shop_ad_views WHERE id = ? AND user_id = ?'),
+    finishView: db.prepare('UPDATE shop_ad_views SET finished_at = ?, rewarded = ? WHERE id = ? AND finished_at IS NULL'),
+    progress: db.prepare('SELECT item, COUNT(*) AS views FROM shop_ad_views WHERE user_id = ? AND rewarded = 1 GROUP BY item'),
+    itemViews: db.prepare('SELECT COUNT(*) AS n FROM shop_ad_views WHERE user_id = ? AND item = ? AND rewarded = 1'),
   };
 
   function equippedOf(u) {
@@ -150,9 +183,14 @@ export function createShop({ db, now, send, readJson, HttpError, requireUser, ec
     const owned = new Set(q.owned.all(userId).map((r) => r.item));
     const equipped = equippedOf(u);
     const earned = new Set(q.earned.all(userId).map((r) => r.key));
+    const progress = new Map(q.progress.all(userId).map(({ item, views }) => [item, views]));
     return {
       coins: u.coins,
-      items: ITEMS.map((i) => ({ ...i, owned: owned.has(i.id), equipped: equipped[i.slot] === i.id })),
+      payments: !!yookassa.enabled,
+      rewarded: rewardedAvailable,
+      items: ITEMS.map((i) => ({
+        ...i, ...OFFERS[i.tier], owned: owned.has(i.id), equipped: equipped[i.slot] === i.id, views: progress.get(i.id) || 0,
+      })),
       equipped,
       // Достижения, которые можно показать рядом с именем: только полученные.
       badges: ACHIEVEMENTS.filter((a) => earned.has(a.key)).map((a) => ({ key: a.key, title: a.title })),
@@ -174,6 +212,7 @@ export function createShop({ db, now, send, readJson, HttpError, requireUser, ec
     if (!item) throw new HttpError(400, 'Нет такого предмета');
     if (q.has.get(user.id, item.id)) throw new HttpError(409, 'Уже куплено');
     if (item.invite) throw new HttpError(403, `Не продаётся: откроется, когда по вашей ссылке придут ${item.invite} друзей`);
+    if (q.pendingPayment.get(user.id, item.id, now() - SHOP_ATTEMPT_MS)) throw new HttpError(409, 'Предмет уже ожидает оплаты');
     if (economy.balance(user.id) < item.price) throw new HttpError(402, 'Не хватает монеток');
     economy.move(user.id, -item.price, 'shop', `Витрина: ${SLOT_NOUN[item.slot]} «${item.title}»`, {
       ref: item.id,
@@ -182,6 +221,50 @@ export function createShop({ db, now, send, readJson, HttpError, requireUser, ec
       },
     });
     send(res, 200, view(user.id));
+  }
+
+  async function beginView(req, res) {
+    const { id: userId } = requireUser(req);
+    if (!rewardedAvailable) throw new HttpError(503, 'Реклама пока недоступна');
+    const { item: itemId } = await readJson(req);
+    const item = shopOffer(itemId);
+    if (!item) throw new HttpError(400, 'Предмет недоступен за рекламу');
+    if (q.has.get(userId, item.id)) throw new HttpError(409, 'Предмет уже у вас');
+    const time = now();
+    if (q.pendingPayment.get(userId, item.id, time - SHOP_ATTEMPT_MS)) throw new HttpError(409, 'По предмету уже открыт платёж в ЮKassa');
+    if (q.activeView.get(userId, time - SHOP_ATTEMPT_MS)) throw new HttpError(409, 'Дождитесь окончания предыдущего просмотра');
+    if (viewLimiter.blocked(String(userId))) throw new HttpError(429, 'Слишком много попыток. Попробуйте позже');
+    viewLimiter.fail(String(userId));
+    const ticket = randomBytes(16).toString('hex');
+    q.insertView.run(ticket, userId, item.id, time);
+    send(res, 201, { ticket });
+  }
+
+  async function finishView(req, res) {
+    const { id: userId } = requireUser(req);
+    const { ticket, rewarded } = await readJson(req);
+    const attempt = typeof ticket === 'string' && q.viewTicket.get(ticket, userId);
+    if (!attempt) throw new HttpError(404, 'Просмотр не найден');
+    if (typeof rewarded !== 'boolean') throw new HttpError(400, 'Неизвестный результат просмотра');
+    if (attempt.finished_at !== null) return send(res, 200, view(userId));
+    const time = now();
+    if (time - attempt.started_at >= SHOP_ATTEMPT_MS) throw new HttpError(410, 'Попробуйте посмотреть рекламу ещё раз');
+    if (rewarded && time - attempt.started_at < VIEW_MIN_MS) throw new HttpError(409, 'Просмотр ещё не завершён');
+    const item = shopOffer(attempt.item);
+    // Уведомление Rewarded приходит из браузера. Привязка попытки к игроку и
+    // одноразовый билет позволяют безопасно повторить запрос при обрыве связи.
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      q.finishView.run(time, Number(rewarded), ticket);
+      if (rewarded) {
+        if (q.itemViews.get(userId, item.id).n >= item.viewsNeeded) q.insert.run(userId, item.id, time);
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+    send(res, 200, view(userId));
   }
 
   // Надеть или снять. item: id из каталога (для badge — key полученного достижения) или null.
@@ -217,6 +300,8 @@ export function createShop({ db, now, send, readJson, HttpError, requireUser, ec
   function route(p, m) {
     if (p === '/api/shop' && m === 'GET') return catalogue;
     if (p === '/api/shop/buy' && m === 'POST') return buy;
+    if (p === '/api/shop/views' && m === 'POST') return beginView;
+    if (p === '/api/shop/views/complete' && m === 'POST') return finishView;
     if (p === '/api/shop/equip' && m === 'POST') return equip;
     return null;
   }

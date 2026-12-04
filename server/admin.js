@@ -2,10 +2,11 @@
 // платежи, витрина (продажи предметов), приглашения, достижения.
 // Модераторы видят всё, кроме денег: выручка, потоки монеток, выдача монеток и блокировка команды — только владелец.
 import { avatarUrl } from './avatars.js';
-import { ITEMS } from './shop.js';
+import { ITEMS, shopOffer } from './shop.js';
 import { ACHIEVEMENTS, ACH_CATS } from './rewards.js';
 
 const PAGE = 50;
+const orderInfo = (order) => ({ ...order, itemTitle: shopOffer(order.item)?.title ?? null });
 
 export function migrateAdmin(db) {
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
@@ -27,11 +28,11 @@ export function createAdmin({
     block: db.prepare('UPDATE users SET blocked_at = ?, blocked_reason = ? WHERE id = ?'),
     dropSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
     userGames: db.prepare('SELECT id, title, status, created_at FROM games WHERE author_id = ? ORDER BY created_at DESC'),
-    userOrders: db.prepare('SELECT id, product, coins, amount, status, created_at, paid_at FROM coin_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 50'),
+    userOrders: db.prepare('SELECT id, product, item, coins, amount, status, created_at, paid_at FROM coin_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 50'),
     application: db.prepare('SELECT studio, status, contact, links, created_at FROM developer_applications WHERE user_id = ?'),
     reviews: db.prepare('SELECT COUNT(*) AS n FROM game_reviews WHERE user_id = ?'),
     regsByDay: db.prepare('SELECT created_at FROM users WHERE created_at >= ? AND email <> ?'),
-    orders: db.prepare(`SELECT o.id, o.product, o.coins, o.amount, o.status, o.payment_id, o.created_at, o.paid_at, u.id AS user_id, u.name, u.email
+    orders: db.prepare(`SELECT o.id, o.product, o.item, o.coins, o.amount, o.status, o.payment_id, o.created_at, o.paid_at, u.id AS user_id, u.name, u.email
                         FROM coin_orders o JOIN users u ON u.id = o.user_id
                         WHERE (? = 'all' OR o.status = ?) AND o.status <> 'new' ORDER BY o.created_at DESC LIMIT 200`),
   };
@@ -155,7 +156,7 @@ export function createAdmin({
       games: q.userGames.all(id),
       reviews: q.reviews.get(id).n,
       history: economy.history(id, 50),
-      orders: isAdmin(me) ? q.userOrders.all(id) : null,
+      orders: isAdmin(me) ? q.userOrders.all(id).map(orderInfo) : null,
     });
   }
 
@@ -191,30 +192,34 @@ export function createAdmin({
     const me = requireModerator(req);
     if (!isAdmin(me)) throw new HttpError(403, 'Только для владельца площадки');
     const status = ['paid', 'pending', 'canceled'].includes(url.searchParams.get('status')) ? url.searchParams.get('status') : 'all';
-    send(res, 200, { orders: q.orders.all(status, status) });
+    send(res, 200, { orders: q.orders.all(status, status).map(orderInfo) });
   }
 
-  // Витрина: что покупают и что носят. Купленное — из журнала монеток (kind = 'shop', ref = id предмета),
-  // у кого есть (с учётом выданного за друзей) — user_items, кто носит — users.frame / name_color / icon / avatar.
+  // Продажи берём из оплаченных заказов и истории монеток. Владельцы включают награды за рекламу и приглашения.
   function shopStats(req, res) {
     requireModerator(req);
     const t = now();
-    const sold = new Map(db.prepare(`SELECT ref, COUNT(*) AS n, -SUM(delta) AS coins, MAX(created_at) AS last_at FROM coin_ledger
-                                       WHERE kind = 'shop' GROUP BY ref`).all().map((r) => [r.ref, r]));
+    const sales = `SELECT ref AS item, user_id, -delta AS coins, created_at AS bought_at FROM coin_ledger WHERE kind = 'shop'
+        UNION ALL
+        SELECT item, user_id, 0 AS coins, paid_at AS bought_at FROM coin_orders WHERE product = 'shop_item' AND status = 'paid'`;
+    const sold = new Map(db.prepare(`SELECT item, COUNT(*) AS n, SUM(coins) AS coins, MAX(bought_at) AS last_at
+      FROM (${sales}) GROUP BY item`).all().map((row) => [row.item, row]));
     const owners = new Map(db.prepare('SELECT item, COUNT(*) AS n FROM user_items GROUP BY item').all().map((r) => [r.item, r.n]));
     const wear = new Map();
     for (const [col, slot] of [['frame', 'frame'], ['name_color', 'color'], ['icon', 'icon']]) {
       for (const r of db.prepare(`SELECT ${col} AS k, COUNT(*) AS n FROM users WHERE ${col} IS NOT NULL GROUP BY ${col}`).all()) wear.set(`${slot}:${r.k}`, r.n);
     }
     for (const r of db.prepare("SELECT substr(avatar, 3) AS k, COUNT(*) AS n FROM users WHERE avatar LIKE 'p:%' GROUP BY avatar").all()) wear.set(`avatar:${r.k}`, r.n);
-    const total = (from) => one(`SELECT COUNT(*) AS n, COALESCE(-SUM(delta), 0) AS coins, COUNT(DISTINCT user_id) AS buyers FROM coin_ledger WHERE kind = 'shop' AND created_at >= ?`, from);
+    const total = (from) => one(`SELECT COUNT(*) AS n, COALESCE(SUM(coins), 0) AS coins, COUNT(DISTINCT user_id) AS buyers
+      FROM (${sales}) WHERE bought_at >= ?`, from);
     send(res, 200, {
       totals: { all: total(0), month: total(t - 30 * DAY), week: total(t - 7 * DAY) },
       items: ITEMS.map((i) => ({ id: i.id, slot: i.slot, key: i.key, title: i.title, price: i.price, tier: i.tier, anim: i.anim, invite: i.invite || null,
+        rubles: shopOffer(i.id)?.rubles ?? null,
         image: i.image || null, sold: sold.get(i.id)?.n || 0, coins: sold.get(i.id)?.coins || 0, last_at: sold.get(i.id)?.last_at || null,
         owners: owners.get(i.id) || 0, wearing: wear.get(i.id) || 0 })),
-      recent: db.prepare(`SELECT l.ref AS item, -l.delta AS coins, l.created_at, u.id AS user_id, u.name FROM coin_ledger l JOIN users u ON u.id = l.user_id
-                          WHERE l.kind = 'shop' ORDER BY l.created_at DESC LIMIT 40`).all(),
+      recent: db.prepare(`SELECT s.item, s.coins, s.bought_at AS created_at, u.id AS user_id, u.name
+        FROM (${sales}) s JOIN users u ON u.id = s.user_id ORDER BY s.bought_at DESC LIMIT 40`).all(),
     });
   }
 

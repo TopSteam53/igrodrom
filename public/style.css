@@ -853,7 +853,7 @@ svg.fxl.over{z-index:2}
 
 /* Витрина: примерочная (сверху, на широком экране липкая), разделы-вкладки, плитки с редкостью.
    Редкость по цене (server/shop.js, tierOf): обычная / редкая / эпическая / легендарная — токены --tier-*. */
-.shop-stage{--st:var(--a);position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"look info bal";
+.shop-stage{--st:var(--a);position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"look info";
   align-items:center;gap:16px 32px;overflow:hidden;isolation:isolate}
 .shop-stage::before{content:"";position:absolute;z-index:-1;left:-90px;top:50%;width:380px;height:380px;transform:translateY(-50%);
   border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--st) 26%,transparent),transparent);pointer-events:none}
@@ -875,8 +875,6 @@ svg.fxl.over{z-index:2}
 .stage-ok svg{width:16px;height:16px}
 .btn.ghost{border-color:transparent;box-shadow:none;background:none;color:var(--ink-2)}
 .btn.ghost:hover{color:var(--ink);background:var(--panel-hover)}
-.shop-balance{grid-area:bal;display:flex;align-items:center;gap:8px;font:800 22px/1 var(--display);font-variant-numeric:tabular-nums}
-.shop-balance .coin-ico{width:24px;height:24px}
 .tier{font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
 .tier.t-rare{color:var(--tier-rare)}.tier.t-epic{color:var(--tier-epic)}.tier.t-legendary{color:var(--tier-legend)}
 /* Окно покупки: превью игрока с предметом */
@@ -925,7 +923,6 @@ svg.fxl.over{z-index:2}
 .item-s{margin-top:auto;padding-top:2px;display:flex;align-items:center;gap:5px;font-size:14px;line-height:1;font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .item-s .coin-ico,.item-s svg{width:16px;height:16px}
 .item-s.price{font-weight:700;color:var(--ink)}
-.item-s.price.short{color:var(--ink-2);font-weight:600}
 .badge-pick{display:flex;flex-wrap:wrap;gap:10px}
 .shop-foot{margin:16px 0 0;font-size:14px;max-width:70ch}.shop-foot a{color:var(--link)}
 .shop-bar{display:none}
@@ -933,7 +930,6 @@ svg.fxl.over{z-index:2}
   .shop-stage{grid-template-columns:minmax(0,1fr);grid-template-areas:"look" "info";gap:14px}
   .stage-look{gap:14px;padding-top:18px}.stage-name{max-width:none}
   .stage-name b{font-size:17px;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-  .shop-balance{position:absolute;top:14px;right:16px;font-size:18px}.shop-balance .coin-ico{width:20px;height:20px}
   .shop-tabs{flex-wrap:wrap;overflow:visible}.shop-tab{padding:8px 11px;font-size:14px;gap:6px}.shop-tab .n{font-size:12px}
   [data-pane=shop]{padding-bottom:96px}
   .shop-bar{position:fixed;left:8px;right:8px;bottom:8px;z-index:20;display:flex;align-items:center;gap:10px;padding:10px 12px;
