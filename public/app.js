@@ -512,8 +512,9 @@
   const coinsText = (n) => `${fmt(n)} ${plural(n, ['монетка', 'монетки', 'монеток'])}`;
   function setCoins(n) {
     const balance = $('coinBig');
-    if (balance && typeof n === 'number') balance.innerHTML = `${COIN_SVG}<span>${fmt(n)}</span>`;
-    chip.setAttribute('aria-label', `Монетки: ${fmt(n)}`);
+    if (!balance || typeof n !== 'number') return;
+    balance.innerHTML = `${COIN_SVG}<span>${fmt(n)}</span>`;
+    balance.setAttribute('aria-label', `Монетки: ${fmt(n)}`);
   }
 
   // Окно поверх страницы. buttons: [{ text, value, cls, href }]; Esc и клик мимо — null.
