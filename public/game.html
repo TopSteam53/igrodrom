@@ -414,7 +414,9 @@ let session = null, waitInput = false;
 function startGame({ countOnTouch = false, level = null } = {}) {
   const splash = $('splash');
   if (!splash) return;
-  if (matchMedia('(max-width:760px)').matches) document.documentElement.classList.add('game-playing');
+  if (matchMedia('(max-width: 760px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape)').matches) {
+    document.documentElement.classList.add('game-playing');
+  }
   $('playerCaption').textContent = level ? level.title : game.title;
   const frame = document.createElement('iframe');
   // SDK-хост слушает до загрузки игры, чтобы не пропустить её первое сообщение.
