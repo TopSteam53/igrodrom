@@ -1,4 +1,4 @@
-// Монетки — валюта сайта. Откуда берутся: покупка через ЮKassa, подарок при регистрации,
+// Монетки — валюта сайта. Откуда берутся: подарок при регистрации,
 // бонус за вход раз в день (серия дней подряд — в server/rewards.js), награды за достижения, турнир недели
 // и приглашения, выдача владельцем. Куда уходят: покупки в играх через SDK и витрина (server/shop.js).
 // Каждое движение пишется в журнал coin_ledger, баланс — в users.coins.
@@ -9,17 +9,7 @@ const MAX_GRANT = 100000;
 const ORDER_TTL_MS = 2 * 3600 * 1000;  // неоплаченный заказ живёт 2 часа
 const YOOKASSA_API = 'https://api.yookassa.ru/v3';
 
-// Пакеты: «монетки:рубли» через запятую (COIN_PACKS). Цена — целые рубли.
-const DEFAULT_PACKS = '100:99,300:249,700:499,1500:990';
-export function packsFromEnv(env = {}) {
-  const packs = String(env.COIN_PACKS || DEFAULT_PACKS).split(',').map((s, i) => {
-    const [coins, rub] = s.split(':').map((x) => Number(x.trim()));
-    return { id: `p${i + 1}`, coins, price: rub };
-  }).filter((p) => Number.isInteger(p.coins) && p.coins > 0 && Number.isInteger(p.price) && p.price > 0);
-  // Выгода пакета — сколько монеток сверх цены первого (самого маленького) пакета.
-  const base = packs.length ? packs[0].price / packs[0].coins : 0;
-  return packs.map((p) => ({ ...p, bonus: base ? Math.max(0, Math.round((1 - p.price / (p.coins * base)) * 100)) : 0 }));
-}
+const NO_ADS_PASS = { price: 100, days: 30 };
 
 export function yookassaFromEnv(env = {}) {
   const shopId = String(env.YOOKASSA_SHOP_ID || '').trim();
@@ -53,7 +43,7 @@ export function migrateLedger(db) {
     CREATE INDEX IF NOT EXISTS coin_ledger_by_user ON coin_ledger(user_id, created_at);
     CREATE INDEX IF NOT EXISTS coin_ledger_by_kind ON coin_ledger(kind, created_at);
 
-    -- Заказы монеток через ЮKassa.
+    -- Заказы через ЮKassa.
     CREATE TABLE IF NOT EXISTS coin_orders (
       id         TEXT PRIMARY KEY,
       user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -63,11 +53,16 @@ export function migrateLedger(db) {
       payment_id TEXT UNIQUE,
       confirmation_url TEXT,
       created_at INTEGER NOT NULL,
-      paid_at    INTEGER
+      paid_at    INTEGER,
+      product    TEXT NOT NULL DEFAULT 'coins'
     );
     CREATE INDEX IF NOT EXISTS coin_orders_by_user ON coin_orders(user_id, created_at);
     CREATE INDEX IF NOT EXISTS coin_orders_by_status ON coin_orders(status, created_at);
   `);
+  const orders = db.prepare('PRAGMA table_info(coin_orders)').all();
+  if (!orders.some((column) => column.name === 'product')) {
+    db.exec("ALTER TABLE coin_orders ADD COLUMN product TEXT NOT NULL DEFAULT 'coins'");
+  }
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!cols.includes('daily_bonus_day')) db.exec('ALTER TABLE users ADD COLUMN daily_bonus_day TEXT');
   // Старые записи (до журнала): начисления за время в играх и траты переносим один раз.
@@ -84,7 +79,7 @@ export function migrateLedger(db) {
 
 export function createEconomy({
   db, now, dayOf, send, readJson, HttpError, requireUser, requireOwner, logAction, createLimiter,
-  siteUrl, packs, yookassa, fetchImpl = fetch, daily,
+  siteUrl, yookassa, fetchImpl = fetch, daily,
 }) {
   const orderLimiter = createLimiter({ max: 10, windowMs: 3600 * 1000 });
   const q = {
@@ -95,7 +90,9 @@ export function createEconomy({
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
     history: db.prepare(`SELECT delta, kind, title, game_id, created_at FROM coin_ledger WHERE user_id = ?
                          ORDER BY created_at DESC, id DESC LIMIT ?`),
-    insertOrder: db.prepare('INSERT INTO coin_orders (id, user_id, coins, amount, status, created_at) VALUES (?, ?, ?, ?, \'new\', ?)'),
+    insertPass: db.prepare("INSERT INTO coin_orders (id, user_id, coins, amount, created_at, product) VALUES (?, ?, 0, ?, ?, 'no_ads')"),
+    extendPass: db.prepare('UPDATE users SET no_ads_until = MAX(COALESCE(no_ads_until, 0), ?) + ? WHERE id = ?'),
+    passExpiry: db.prepare('SELECT no_ads_until FROM users WHERE id = ?'),
     setPayment: db.prepare('UPDATE coin_orders SET status = \'pending\', payment_id = ?, confirmation_url = ? WHERE id = ?'),
     order: db.prepare('SELECT * FROM coin_orders WHERE id = ?'),
     orderByPayment: db.prepare('SELECT * FROM coin_orders WHERE payment_id = ?'),
@@ -142,7 +139,8 @@ export function createEconomy({
       coins: balance(user.id),
       daily: daily.info(user.id),
       history: q.history.all(user.id, 50),
-      shop: { enabled: yookassa.enabled, test: yookassa.test, packs },
+      shop: { enabled: false, test: yookassa.test, packs: [] },
+      noAdsPass: { enabled: yookassa.enabled, test: yookassa.test, ...NO_ADS_PASS },
     });
   }
 
@@ -174,17 +172,17 @@ export function createEconomy({
 
   async function createOrder(req, res) {
     const user = requireUser(req);
-    if (!yookassa.enabled) throw new HttpError(503, 'Покупка монеток скоро появится');
-    const { pack: packId } = await readJson(req);
-    const pack = packs.find((p) => p.id === packId);
-    if (!pack) throw new HttpError(400, 'Нет такого набора');
+    const { product, pack } = await readJson(req);
+    if (pack !== undefined) throw new HttpError(410, 'Пополнение монеток закрыто');
+    if (product !== 'no_ads') throw new HttpError(400, 'Выберите «Без рекламы»');
+    if (!yookassa.enabled) throw new HttpError(503, 'Оплата пока недоступна');
     if (orderLimiter.blocked(String(user.id))) throw new HttpError(429, 'Слишком много заказов, попробуйте через час');
     orderLimiter.fail(String(user.id));
 
     const id = randomBytes(8).toString('hex');
-    q.insertOrder.run(id, user.id, pack.coins, pack.price, now());
-    const value = `${pack.price}.00`;
-    const description = `${pack.coins} монеток Gamely`;
+    q.insertPass.run(id, user.id, NO_ADS_PASS.price, now());
+    const value = `${NO_ADS_PASS.price}.00`;
+    const description = `Gamely без рекламы на ${NO_ADS_PASS.days} дней`;
     const payment = await kassa('POST', '/payments', {
       amount: { value, currency: 'RUB' },
       capture: true,
@@ -204,7 +202,7 @@ export function createEconomy({
     const url = payment.confirmation?.confirmation_url;
     if (!payment.id || !url) throw new HttpError(502, 'Платёжный сервис не вернул ссылку на оплату');
     q.setPayment.run(payment.id, url, id);
-    send(res, 201, { order: { id, coins: pack.coins, amount: pack.price, status: 'pending' }, confirmation_url: url });
+    send(res, 201, { order: { id, product, amount: NO_ADS_PASS.price, status: 'pending' }, confirmation_url: url });
   }
 
   // Платёж проверяем запросом к ЮKassa, а не по тому, что прислали: уведомления не подписаны.
@@ -222,8 +220,12 @@ export function createEconomy({
     try {
       // Зачисляем один раз: повторное уведомление и опрос со страницы не удваивают монетки.
       if (q.markPaid.run(now(), order.id).changes) {
-        q.add.run(order.coins, order.user_id);
-        q.ledger.run(order.user_id, order.coins, 'purchase', `Покупка: ${order.coins} монеток`, null, order.id, null, now());
+        if (order.product === 'no_ads') {
+          q.extendPass.run(now(), NO_ADS_PASS.days * 864e5, order.user_id);
+        } else {
+          q.add.run(order.coins, order.user_id);
+          q.ledger.run(order.user_id, order.coins, 'purchase', `Покупка: ${order.coins} монеток`, null, order.id, null, now());
+        }
       }
       db.exec('COMMIT');
     } catch (err) {
@@ -245,7 +247,11 @@ export function createEconomy({
     const order = q.order.get(id);
     if (!order || order.user_id !== user.id) throw new HttpError(404, 'Заказ не найден');
     const status = await refresh(order).catch(() => order.status);
-    send(res, 200, { order: { id, coins: order.coins, amount: order.amount, status }, coins: balance(user.id) });
+    send(res, 200, {
+      order: { id, product: order.product, coins: order.coins, amount: order.amount, status },
+      coins: balance(user.id),
+      noAdsUntil: q.passExpiry.get(user.id).no_ads_until || 0,
+    });
   }
 
   // Уведомление ЮKassa (HTTP-уведомления в личном кабинете: https://<сайт>/api/payments/yookassa).

@@ -920,7 +920,7 @@ async function openUser(id) {
     <h3>Монетки: история</h3>
     ${d.history.length ? `<table class="tbl"><tbody>${d.history.map((h) => `<tr><td>${KIND[h.kind] || esc(h.kind)}</td><td>${esc(h.title)}</td>
       <td class="mut">${when(h.created_at)}</td><td class="n ${h.delta > 0 ? 'plus' : ''}">${h.delta > 0 ? '+' : '−'}${fmt(Math.abs(h.delta))}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Пусто.</p>'}
-    ${d.orders ? `<h3>Покупки</h3>${d.orders.length ? `<table class="tbl"><tbody>${d.orders.map((o) => `<tr><td>${fmt(o.coins)} монеток</td><td>${rub(o.amount)}</td>
+    ${d.orders ? `<h3>Покупки</h3>${d.orders.length ? `<table class="tbl"><tbody>${d.orders.map((o) => `<tr><td>${o.product === 'no_ads' ? '30 дней без рекламы' : Igr.coinsText(o.coins)}</td><td>${rub(o.amount)}</td>
       <td>${PAY[o.status] || o.status}</td><td class="mut">${when(o.created_at)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Не покупал.</p>'}` : ''}`;
   body.onclick = async (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
@@ -1258,9 +1258,9 @@ let pStatus = 'all';
 async function loadPayments() {
   const { orders } = await api('GET', `/api/admin/payments?status=${pStatus}`);
   const paid = orders.filter((o) => o.status === 'paid');
-  $('payTable').innerHTML = `<thead><tr><th>Когда</th><th>Игрок</th><th class="n">Монетки</th><th class="n">Сумма</th><th>Статус</th><th>Платёж ЮKassa</th></tr></thead><tbody>` +
+  $('payTable').innerHTML = `<thead><tr><th>Когда</th><th>Игрок</th><th>Покупка</th><th class="n">Сумма</th><th>Статус</th><th>Платёж ЮKassa</th></tr></thead><tbody>` +
     (orders.length ? orders.map((o) => `<tr class="click" data-user="${o.user_id}"><td>${when(o.created_at)}</td><td>${esc(o.name)}<div class="mut">${esc(o.email)}</div></td>
-      <td class="n">${fmt(o.coins)}</td><td class="n">${rub(o.amount)}</td><td>${PAY[o.status] || o.status}</td><td class="mut mono">${esc(o.payment_id || '')}</td></tr>`).join('')
+      <td>${o.product === 'no_ads' ? '30 дней без рекламы' : Igr.coinsText(o.coins)}</td><td class="n">${rub(o.amount)}</td><td>${PAY[o.status] || o.status}</td><td class="mut mono">${esc(o.payment_id || '')}</td></tr>`).join('')
       : '<tr><td colspan="6" class="mut">Платежей пока нет.</td></tr>') +
     (paid.length ? `<tr class="total"><td colspan="3">Оплачено в списке</td><td class="n">${rub(paid.reduce((n, o) => n + o.amount, 0))}</td><td colspan="2"></td></tr>` : '') + '</tbody>';
   labelAdminRows($('payTable'));

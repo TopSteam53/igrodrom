@@ -27,11 +27,11 @@ export function createAdmin({
     block: db.prepare('UPDATE users SET blocked_at = ?, blocked_reason = ? WHERE id = ?'),
     dropSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
     userGames: db.prepare('SELECT id, title, status, created_at FROM games WHERE author_id = ? ORDER BY created_at DESC'),
-    userOrders: db.prepare('SELECT id, coins, amount, status, created_at, paid_at FROM coin_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 50'),
+    userOrders: db.prepare('SELECT id, product, coins, amount, status, created_at, paid_at FROM coin_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 50'),
     application: db.prepare('SELECT studio, status, contact, links, created_at FROM developer_applications WHERE user_id = ?'),
     reviews: db.prepare('SELECT COUNT(*) AS n FROM game_reviews WHERE user_id = ?'),
     regsByDay: db.prepare('SELECT created_at FROM users WHERE created_at >= ? AND email <> ?'),
-    orders: db.prepare(`SELECT o.id, o.coins, o.amount, o.status, o.payment_id, o.created_at, o.paid_at, u.id AS user_id, u.name, u.email
+    orders: db.prepare(`SELECT o.id, o.product, o.coins, o.amount, o.status, o.payment_id, o.created_at, o.paid_at, u.id AS user_id, u.name, u.email
                         FROM coin_orders o JOIN users u ON u.id = o.user_id
                         WHERE (? = 'all' OR o.status = ?) AND o.status <> 'new' ORDER BY o.created_at DESC LIMIT 200`),
   };

@@ -9,7 +9,7 @@ import { extractZip, isZip, ZipError } from './zip.js';
 import { createStats } from './stats.js';
 import { adsFromEnv, siteFromEnv, publicConfig, rewardedProvider, fullscreenProvider } from './config.js';
 import { logMailer } from './mail.js';
-import { createEconomy, migrateLedger, packsFromEnv, yookassaFromEnv } from './economy.js';
+import { createEconomy, migrateLedger, yookassaFromEnv } from './economy.js';
 import { createAvatars, migrateAvatars, avatarUrl } from './avatars.js';
 import { createGameDev, injectHead, migrateGameMeta, metaView } from './gamedev.js';
 import { createDevRef } from './devref.js';
@@ -117,8 +117,8 @@ export function createApp({
   // Защита регистрации (билет формы и лимит с одного адреса). На сайте её включает index.js,
   // в тестах она выключена, чтобы заводить много аккаунтов подряд.
   registerGuard = false, registerPerHour = 10, registerPerDay = 30,
-  // Магазин монеток: пакеты и ЮKassa из .env; fetchImpl подменяют тесты.
-  coinPacks = packsFromEnv(), yookassa = yookassaFromEnv(), fetchImpl = fetch,
+  // ЮKassa из .env; fetchImpl подменяют тесты.
+  yookassa = yookassaFromEnv(), fetchImpl = fetch,
   // Бот Gamely для заданий «подпишитесь на канал» (server/tgtasks.js).
   telegram = telegramFromEnv({}),
   yandexStatsToken = '', yandexStatsRevenueField = '', payoutEncryptionKey = '',
@@ -287,7 +287,7 @@ export function createApp({
   });
   const economy = createEconomy({
     db, now, dayOf: (t) => stats.dayOf(t), send, readJson, HttpError, requireUser, requireOwner, logAction, createLimiter,
-    siteUrl, packs: coinPacks, yookassa, fetchImpl, daily: rewards.daily,
+    siteUrl, yookassa, fetchImpl, daily: rewards.daily,
   });
   const avatars = createAvatars({
     db, dataDir, now, send, readBody, readJson, HttpError, requireUser, requireModerator, isModerator, logAction, createLimiter,

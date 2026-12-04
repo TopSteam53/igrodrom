@@ -15,6 +15,7 @@
   const SAFETY_MS = 90 * 1000; // если сеть не сообщила о закрытии, через это время игра продолжится
   const BANNER_WAIT_MS = 20 * 1000;
   const FULLSCREEN_LOAD_MS = 5000;
+  const ENTRANCE_LOAD_MS = 2500;
 
   let config = NONE;
   const ready = fetch('/api/config')
@@ -217,7 +218,8 @@
 
   // ---------- Рекламная сеть Яндекса ----------
   // Код блоков сверьте с кабинетом partner.yandex.ru: там показан точный вызов для каждого блока.
-  async function yandexFullscreen(open) {
+  async function yandexFullscreen(open, { platform = 'touch', eligible = () => true } = {}) {
+    const blockId = platform === 'desktop' ? config.yandex.fullscreenDesktop : config.yandex.fullscreenTouch;
     window.yaContextCb = window.yaContextCb || [];
     let active = true;
     let shown = false;
@@ -225,17 +227,17 @@
     let showTimer;
     try {
       await settle((finish) => {
-        showTimer = setTimeout(finish, FULLSCREEN_LOAD_MS);
+        showTimer = setTimeout(finish, platform === 'desktop' ? ENTRANCE_LOAD_MS : FULLSCREEN_LOAD_MS);
         loadScript('https://yandex.ru/ads/system/context.js', {}, BANNER_WAIT_MS).then(() => {
           if (!active) return;
           window.yaContextCb.push(render);
         }).catch(() => finish());
 
         function render() {
-          if (!active || document.hidden) return finish();
+          if (!active || document.hidden || !eligible()) return finish();
           try {
             const manager = window.Ya?.Context?.AdvManager;
-            if (!manager || (manager.getPlatform?.() || 'touch') !== 'touch') return finish();
+            if (!manager || (manager.getPlatform?.() || (isTouch() ? 'touch' : 'desktop')) !== platform) return finish();
             report = beginActivity('yandex', 'fullscreen');
             const markShown = () => {
               if (!active || shown) return;
@@ -245,9 +247,9 @@
               open?.();
             };
             manager.render({
-              blockId: config.yandex.fullscreenTouch,
+              blockId,
               type: 'fullscreen',
-              platform: 'touch',
+              platform,
               ...(gameTracking?.statId && { statId: gameTracking.statId }),
               onClose() { markShown(); finish(); },
               onError(error) { if (error?.type !== 'warning') finish(); },
@@ -587,6 +589,17 @@
       if (playStarted) return;
       playStarted = true;
       updatePlayVisibility();
+    },
+
+    async entrance(eligible) {
+      await ready;
+      const now = Date.now();
+      if (!config.yandex?.fullscreenDesktop || isTouch() || busy || document.hidden ||
+        now < noAdsUntil || recentFullscreen(now) || !eligible()) return;
+      busy = true;
+      try {
+        if (await yandexFullscreen(null, { platform: 'desktop', eligible })) recordFullscreen();
+      } finally { busy = false; }
     },
 
     /**

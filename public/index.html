@@ -68,7 +68,6 @@
       </select>
       </div>
     </div>
-    <div id="homeCatalogSearch"></div>
     <nav class="chips" id="chips" aria-label="Категории"></nav>
     <div class="grid" id="grid">
       <div class="catalog-grid-group" id="gridStart">
@@ -396,19 +395,6 @@ window.addEventListener('popstate', () => {
   render();
 });
 initHeader({ onSearch: (q) => setState({ q }) });
-
-const mobileSearch = matchMedia('(max-width: 700px)');
-function placeSearch() {
-  const form = $('searchForm');
-  const target = $(mobileSearch.matches ? 'homeCatalogSearch' : 'homeTopSearch');
-  if (form.parentElement !== target) {
-    const focused = document.activeElement === $('q');
-    target.append(form);
-    if (focused) $('q').focus({ preventScroll: true });
-  }
-}
-mobileSearch.addEventListener('change', placeSearch);
-placeSearch();
 
 loadCatalog().then(async ({ live, games: list }) => {
   games = list;

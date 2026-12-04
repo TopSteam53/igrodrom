@@ -1,11 +1,12 @@
-// Покупка монеток через ЮKassa (подставной API) и аватарки игроков.
+// Покупки через ЮKassa (подставной API) и аватарки игроков.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server/app.js';
-import { packsFromEnv, yookassaFromEnv } from '../server/economy.js';
+import { yookassaFromEnv } from '../server/economy.js';
 import { sniffImage } from '../server/images.js';
 
 let server, base, dataDir, publicDir;
@@ -35,7 +36,6 @@ before(async () => {
   publicDir = fs.mkdtempSync(path.join(os.tmpdir(), 'igrodrom-ecopub-'));
   server = createApp({
     dataDir, publicDir, adminEmails: ['owner@test.ru'], siteUrl: 'https://igry.test',
-    coinPacks: packsFromEnv({ COIN_PACKS: '100:99,500:399' }),
     yookassa: yookassaFromEnv({ YOOKASSA_SHOP_ID: '12345', YOOKASSA_SECRET_KEY: 'test_secret', YOOKASSA_RECEIPT: '1' }),
     fetchImpl: fakeKassa,
   });
@@ -75,70 +75,88 @@ const webhook = (paymentId, event = 'payment.succeeded') => fetch(`${base}/api/p
   body: JSON.stringify({ type: 'notification', event, object: { id: paymentId, status: 'succeeded' } }),
 });
 
-test('пакеты: выгода считается от самого маленького', () => {
-  assert.deepEqual(packsFromEnv({ COIN_PACKS: '100:99,500:399' }).map((p) => [p.id, p.coins, p.price, p.bonus]),
-    [['p1', 100, 99, 0], ['p2', 500, 399, 19]]);
-  assert.equal(packsFromEnv({ COIN_PACKS: 'мусор,10:0' }).length, 0);
+test('ЮKassa без ключей отключена', () => {
   assert.equal(yookassaFromEnv({}).enabled, false);
 });
 
-test('покупка: заказ → оплата → монетки зачисляются один раз', async () => {
+test('покупка: 100 ₽ за 30 дней без рекламы, оплата продлевает срок один раз', async () => {
   const p = await player('buyer@test.ru', 'Покупатель');
-  const shop = (await p('GET', '/api/me/coins')).data.shop;
-  assert.equal(shop.enabled, true);
-  assert.equal(shop.test, true, 'тестовый ключ — тестовый магазин');
+  const pass = (await p('GET', '/api/me/coins')).data.noAdsPass;
+  assert.deepEqual(pass, { enabled: true, test: true, price: 100, days: 30 });
 
-  assert.equal((await p('POST', '/api/coins/orders', { pack: 'нет' })).status, 400);
-  const r = await p('POST', '/api/coins/orders', { pack: 'p2' });
+  assert.equal((await p('POST', '/api/coins/orders', { pack: 'p2' })).status, 410);
+  const day = await p('POST', '/api/me/no-ads');
+  const paidThrough = day.data.noAdsUntil;
+  const r = await p('POST', '/api/coins/orders', { product: 'no_ads', amount: 1 });
   assert.equal(r.status, 201);
   assert.match(r.data.confirmation_url, /^https:\/\/yoomoney\.test\/checkout\//);
   const orderId = r.data.order.id;
   const pay = [...payments.values()].at(-1);
-  assert.deepEqual(pay.amount, { value: '399.00', currency: 'RUB' });
+  assert.deepEqual(pay.amount, { value: '100.00', currency: 'RUB' });
   assert.equal(pay.metadata.order_id, orderId);
   assert.equal(pay.receipt.customer.email, 'buyer@test.ru', 'чек уходит на почту покупателя');
   const create = calls.find((c) => c.init.method === 'POST');
   assert.equal(JSON.parse(create.init.body).confirmation.return_url, `https://igry.test/account.html?order=${orderId}#coins`);
 
-  // Пока не оплачено — монеток нет.
   let s = await p('GET', `/api/coins/orders/${orderId}`);
   assert.equal(s.data.order.status, 'pending');
-  assert.equal(s.data.coins, 50);
+  assert.equal(s.data.noAdsUntil, paidThrough);
 
   // Уведомление без настоящей оплаты ничего не даёт: статус проверяется запросом в ЮKassa.
   await webhook(pay.id);
-  assert.equal((await p('GET', '/api/me')).data.user.coins, 50);
+  assert.equal((await p('GET', '/api/me')).data.user.noAdsUntil, paidThrough);
 
   // Сумма не сошлась — не зачисляем.
   Object.assign(pay, { status: 'succeeded', paid: true, amount: { value: '1.00', currency: 'RUB' } });
   await webhook(pay.id);
-  assert.equal((await p('GET', '/api/me')).data.user.coins, 50);
+  assert.equal((await p('GET', '/api/me')).data.user.noAdsUntil, paidThrough);
 
-  pay.amount = { value: '399.00', currency: 'RUB' };
-  assert.equal((await webhook(pay.id)).status, 200);
-  await webhook(pay.id); // повтор уведомления
-  s = await p('GET', `/api/coins/orders/${orderId}`); // и опрос со страницы
+  pay.amount = { value: '100.00', currency: 'RUB' };
+  await Promise.all([webhook(pay.id), p('GET', `/api/coins/orders/${orderId}`), webhook(pay.id)]);
+  s = await p('GET', `/api/coins/orders/${orderId}`);
   assert.equal(s.data.order.status, 'paid');
-  assert.equal(s.data.coins, 550, '500 монеток зачислены ровно один раз');
-  const history = (await p('GET', '/api/me/coins')).data.history;
-  assert.deepEqual(history.filter((h) => h.kind === 'purchase').map((h) => h.delta), [500]);
+  assert.equal(s.data.order.product, 'no_ads');
+  assert.equal(s.data.noAdsUntil, paidThrough + 30 * 864e5);
+  assert.equal(s.data.coins, 20);
 
   // Чужой заказ не виден.
   const other = await player('other@test.ru');
   assert.equal((await other('GET', `/api/coins/orders/${orderId}`)).status, 404);
 });
 
-test('покупка: отменённый платёж не даёт монеток, уведомления о чужих платежах игнорируются', async () => {
+test('отменённый платёж не выдаёт период без рекламы', async () => {
   const p = await player('cancel@test.ru');
-  const { order } = (await p('POST', '/api/coins/orders', { pack: 'p1' })).data;
+  const { order } = (await p('POST', '/api/coins/orders', { product: 'no_ads' })).data;
   const pay = [...payments.values()].at(-1);
   pay.status = 'canceled';
   await webhook(pay.id, 'payment.canceled');
   const s = await p('GET', `/api/coins/orders/${order.id}`);
   assert.equal(s.data.order.status, 'canceled');
   assert.equal(s.data.coins, 50);
+  assert.equal(s.data.noAdsUntil, 0);
   assert.equal((await webhook('pay-unknown')).status, 200);
   assert.equal((await p('POST', '/api/coins/orders', {})).status, 400);
+});
+
+test('оплачиваемый старый заказ монеток исполняется по прежним условиям', async () => {
+  const p = await player('legacy-payment@test.ru');
+  const userId = (await p('GET', '/api/me')).data.user.id;
+  const orderId = 'c0ffeec0ffeecafe';
+  const paymentId = 'pay-legacy';
+  const db = new DatabaseSync(path.join(dataDir, 'igrodrom.db'));
+  try {
+    db.prepare(`INSERT INTO coin_orders (id, user_id, coins, amount, status, payment_id, created_at)
+                VALUES (?, ?, 100, 99, 'pending', ?, ?)`).run(orderId, userId, paymentId, Date.now());
+  } finally { db.close(); }
+  payments.set(paymentId, {
+    id: paymentId, status: 'succeeded', paid: true,
+    amount: { value: '99.00', currency: 'RUB' }, metadata: { order_id: orderId },
+  });
+  await webhook(paymentId);
+  const s = await p('GET', `/api/coins/orders/${orderId}`);
+  assert.equal(s.data.order.product, 'coins');
+  assert.equal(s.data.coins, 150);
+  assert.equal(s.data.noAdsUntil, 0);
 });
 
 // Картинки 64×64 разных форматов: только заголовки, тела хватает для проверки размеров.

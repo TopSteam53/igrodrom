@@ -128,6 +128,30 @@
     }
     // «Войти» ведёт на вход и возвращает на эту же страницу; вошедшему — имя и ссылка на профиль.
     const login = $('login');
+    const nav = document.querySelector('.home-header .home-nav, .pg-header .pg-nav');
+    if (nav) {
+      const menu = document.createElement('button');
+      menu.className = 'btn mobile-nav-button';
+      menu.type = 'button';
+      menu.setAttribute('aria-label', 'Меню сайта');
+      menu.setAttribute('aria-expanded', 'false');
+      nav.id ||= 'siteNavigation';
+      menu.setAttribute('aria-controls', nav.id);
+      menu.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+      nav.after(menu);
+      const toggleMenu = (open) => {
+        nav.classList.toggle('mobile-nav-open', open);
+        menu.setAttribute('aria-expanded', String(open));
+      };
+      menu.onclick = () => toggleMenu(!nav.classList.contains('mobile-nav-open'));
+      nav.onclick = (event) => { if (event.target.closest('a')) toggleMenu(false); };
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && nav.classList.contains('mobile-nav-open')) {
+          toggleMenu(false);
+          if (menu.offsetParent) menu.focus();
+        }
+      });
+    }
     if (login && window.IgrTheme) login.before(IgrTheme.button());
     metrika();
     vkPixel();
@@ -139,10 +163,6 @@
         login.classList.add('user-btn');
         login.href = 'account.html';
         login.setAttribute('aria-label', `Профиль: ${user.name}`);
-        const chip = document.createElement('a');
-        chip.className = 'coin-chip'; chip.id = 'coinChip'; chip.href = 'account.html#coins';
-        (login.previousElementSibling?.classList.contains('theme-btn') ? login.previousElementSibling : login).before(chip);
-        setCoins(user.coins);
         if (user.dailyBonus) claimDaily();
         else if (user.news) checkNews(true);
       }
@@ -491,10 +511,8 @@
   };
   const coinsText = (n) => `${fmt(n)} ${plural(n, ['монетка', 'монетки', 'монеток'])}`;
   function setCoins(n) {
-    const chip = $('coinChip');
-    if (!chip || typeof n !== 'number') return;
-    chip.innerHTML = `${COIN_SVG}<span>${fmt(n)}</span>`;
-    chip.title = `${coinsText(n)} — валюта Gamely: тратится в играх, пополняется в профиле`;
+    const balance = $('coinBig');
+    if (balance && typeof n === 'number') balance.innerHTML = `${COIN_SVG}<span>${fmt(n)}</span>`;
     chip.setAttribute('aria-label', `Монетки: ${fmt(n)}`);
   }
 

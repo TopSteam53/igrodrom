@@ -55,7 +55,6 @@
   box-shadow: none;
 }
 .home-header .top-in > .theme-btn { width: 40px; height: 40px; margin-left: 0; }
-.home-header .top-in > .coin-chip { margin-left: 0; }
 .home-header .home-login { justify-content: center; }
 .home-filtering .home-nav-games { color: var(--home-link); }
 
@@ -173,7 +172,7 @@
 @media (max-width: 700px) {
   .home-header .top-in { flex-wrap: wrap; height: auto; min-height: 57px; padding-block: 8px; gap: 7px 10px; }
   .home-header .home-logo { margin-right: auto; }
-  .home-nav-games, .home-top-search:not(:has(.search)) { display: none; }
+  .home-top-search { flex: 1 0 100%; order: 4; width: auto; }
   .home-nav a { font-size: 13px; }
   .home-header .home-login { padding-inline: 9px; }
   .home-header .top-in > .theme-btn { width: 36px; height: 36px; min-height: 36px; }
@@ -202,7 +201,6 @@
   .home-pick-lead .cover { aspect-ratio: 1.85; }
   .home-pick-lead .home-pick-caption { padding-inline-end: 89px; }
   .home-pick-play { bottom: 12px; padding-inline: 12px; }
-  .home-catalog #homeCatalogSearch { margin-bottom: 11px; }
   .home-catalog .search { max-width: none; }
   .home-catalog .catalog-actions { order: 2; justify-content: flex-start; }
 }

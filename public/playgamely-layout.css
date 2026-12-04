@@ -50,7 +50,6 @@
   box-shadow: none;
 }
 .pg-header .top-in > .theme-btn { width: 40px; height: 40px; margin-left: 0; }
-.pg-header .top-in > .coin-chip { margin-left: 0; }
 .pg-header .top-in > .pg-nav + #themeSlot, .pg-header .top-in > .pg-nav + .theme-btn { margin-left: auto; }
 .pg-page .pg-action.primary { min-height: 44px; padding: 10px 19px; background: var(--pg-accent); color: #251b13; border-color: var(--pg-accent); }
 .pg-page .pg-action.primary:hover { background: #f7c994; }
@@ -86,7 +85,6 @@
   .pg-header .top-in { flex-wrap: wrap; height: auto; min-height: 57px; padding-block: 8px; gap: 7px 10px; }
   .pg-header .pg-logo { margin-right: auto; }
   .pg-nav a { font-size: 13px; }
-  .pg-nav .pg-nav-catalog { display: none; }
   .pg-header .top-in > .search { flex: 1 0 100%; max-width: none; order: 4; }
   .pg-header .top-in > .theme-btn { width: 36px; height: 36px; min-height: 36px; }
   .pg-header #login { padding-inline: 8px; }

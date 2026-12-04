@@ -234,7 +234,8 @@ test('монетки: подарок новичку, бонус за вход р
   assert.equal(r.data.history[0].game_id, gameId);
   assert.match(r.data.history[0].title, /^Щит — /, 'в истории — что купили и в какой игре');
   assert.equal(r.data.shop.enabled, false, 'без ключей ЮKassa магазин выключен');
-  assert.equal((await p('POST', '/api/coins/orders', { pack: 'p1' })).status, 503);
+  assert.equal((await p('POST', '/api/coins/orders', { pack: 'p1' })).status, 410);
+  assert.equal((await p('POST', '/api/coins/orders', { product: 'no_ads' })).status, 503);
 
   // Новый день — бонус снова доступен, второй день серии.
   clock += 24 * 3600 * 1000;
