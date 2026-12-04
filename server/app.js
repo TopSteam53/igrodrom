@@ -11,7 +11,7 @@ import { adsFromEnv, siteFromEnv, publicConfig, rewardedProvider, fullscreenProv
 import { logMailer } from './mail.js';
 import { createEconomy, migrateLedger, packsFromEnv, yookassaFromEnv } from './economy.js';
 import { createAvatars, migrateAvatars, avatarUrl } from './avatars.js';
-import { createGameDev, migrateGameMeta, metaView } from './gamedev.js';
+import { createGameDev, injectHead, migrateGameMeta, metaView } from './gamedev.js';
 import { createDevRef } from './devref.js';
 import { createAdmin, migrateAdmin } from './admin.js';
 import { createRewards, migrateRewards } from './rewards.js';
@@ -99,6 +99,7 @@ const ENCODINGS = { '.br': 'br', '.gz': 'gzip' };
 
 // Uploaded games run with an opaque origin: no access to our cookies, storage or API.
 const GAME_CSP = 'sandbox allow-scripts allow-pointer-lock';
+const HUNGRY_RACCOON_ID = 'fffbecb1b701b1db';
 // Журнал тестового запуска: сервер подключает его в HTML игры только по ссылке /test-run/…
 const TEST_CONSOLE_JS = fs.readFileSync(new URL('./test-console.js', import.meta.url));
 
@@ -1484,7 +1485,13 @@ export function createApp({
   }
 
   function serveGameFile(req, res, id, rest, cacheControl) {
-    serveFromDir(req, res, gameDir(id), rest, cacheControl);
+    const fitLegacyCanvas = id === HUNGRY_RACCOON_ID && ['', 'index.html'].includes(rest) ? (buf) => {
+      // Apply only to the published GameMaker export with a fixed 960×540 canvas.
+      const html = buf.toString('latin1');
+      if (!html.includes('id="gm4html5_div_id"') || !/<canvas\b[^>]*\bwidth="960"\s+height="540"/i.test(html)) return buf;
+      return injectHead(buf, '<link rel="stylesheet" href="/game-maker-fit.css">');
+    } : null;
+    serveFromDir(req, res, gameDir(id), rest, cacheControl, fitLegacyCanvas);
   }
 
   // transformHtml(buf) — правка HTML-страниц игры перед отдачей (журнал тестового запуска).

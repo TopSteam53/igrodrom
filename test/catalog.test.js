@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server/app.js';
 
 // Отдельная папка public с двумя демо-играми, чтобы не зависеть от настоящих.
@@ -172,4 +173,30 @@ test('сохранения: не больше 60 записей в минуту 
   let last;
   for (let i = 0; i < 61; i++) last = await p('PUT', `/api/games/${games[1].id}/save`, { data: { i } });
   assert.equal(last.status, 429);
+});
+
+test('мобильный стиль применяется только к исходному экрану 960×540 в Hungry Raccoon', async () => {
+  const gameId = 'fffbecb1b701b1db';
+  const dir = path.join(dataDir, 'games', gameId);
+  const page = '<!doctype html><html><head></head><body><div id="gm4html5_div_id"><canvas id="canvas" width="960" height="540"></canvas></div></body></html>';
+  const retinaPage = page.replace('width="960" height="540"', 'width="1920" height="1080"');
+  const style = '<link rel="stylesheet" href="/game-maker-fit.css">';
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), page);
+  fs.writeFileSync(path.join(dir, 'other.html'), page);
+  const db = new DatabaseSync(path.join(dataDir, 'igrodrom.db'));
+  try {
+    db.prepare(`INSERT INTO games (id, author_id, title, genre, status, size, created_at, updated_at)
+      VALUES (?, (SELECT MIN(id) FROM users), 'Hungry Raccoon', 'Аркады', 'approved', ?, 0, 0)`).run(gameId, page.length);
+    const url = `${base}/play/${gameId}/`;
+    const r = await fetch(url);
+    assert.match(r.headers.get('content-security-policy'), /^sandbox\b/);
+    assert.equal(await r.text(), page.replace('<head>', '<head>' + style));
+    assert.equal(await (await fetch(url + 'index.html')).text(), page.replace('<head>', '<head>' + style));
+    assert.equal(await (await fetch(url + 'other.html')).text(), page);
+    fs.writeFileSync(path.join(dir, 'index.html'), retinaPage);
+    assert.equal(await (await fetch(url)).text(), retinaPage);
+  } finally {
+    db.close();
+  }
 });

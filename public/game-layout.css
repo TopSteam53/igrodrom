@@ -57,11 +57,20 @@
 .pg-game-page .game-about .facts div { border-top: 1px solid var(--pg-border); padding: 9px 0; }
 .pg-game-page .game-about .facts dd { overflow-wrap: anywhere; }
 .pg-game-page .info { align-items: start; }
+.pg-game-page .info > * { min-width: 0; }
 .pg-game-page .info .side:not(:has(.panel:not(.hidden))) { display: none; }
-.pg-game-page .info:not(:has(.side .panel:not(.hidden))) { grid-template-columns: 1fr; }
+.pg-game-page .info:not(:has(.side .panel:not(.hidden))) { grid-template-columns: minmax(0, 1fr); }
 html:is(.game-playing,.game-fs) .pg-game-page .game-stage .player { border: 0; }
 
-@media (max-width: 760px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+html.game-playing .pg-game-page { overflow: hidden; }
+html:is(.game-playing,.game-fs) .pg-game-page .game-stage .player {
+  inset: 0 0 auto;
+  width: auto;
+  max-width: 100%;
+}
+html.game-playing .pg-game-page .game-stage .player iframe { max-width: 100%; }
+
+@media (max-width: 760px), (max-width: 1100px) and (pointer: coarse), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
   .pg-game-page .game-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 14px; }
   .pg-game-page :is(.game-about, #reviewsSec) { grid-column: auto; grid-row: auto; }
   .pg-game-page .player:has(.splash.has-cover) { aspect-ratio: 16/10; }

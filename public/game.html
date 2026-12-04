@@ -416,12 +416,19 @@ function renderScore() {
 
 // ---------- игра ----------
 let session = null, waitInput = false;
+const mobileGameViewport = matchMedia('(max-width: 760px), (max-width: 1100px) and (pointer: coarse), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape)');
+let mobilePlayerDismissed = false;
+
+function expandMobilePlayer() {
+  if (!mobilePlayerDismissed && mobileGameViewport.matches && $('player').querySelector('iframe')) {
+    document.documentElement.classList.add('game-playing');
+  }
+}
+mobileGameViewport.addEventListener?.('change', expandMobilePlayer);
+
 function startGame({ countOnTouch = false, level = null } = {}) {
   const splash = $('splash');
   if (!splash) return;
-  if (matchMedia('(max-width: 760px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape)').matches) {
-    document.documentElement.classList.add('game-playing');
-  }
   $('playerCaption').textContent = level ? level.title : game.title;
   const frame = document.createElement('iframe');
   // SDK-хост слушает до загрузки игры, чтобы не пропустить её первое сообщение.
@@ -464,6 +471,7 @@ function startGame({ countOnTouch = false, level = null } = {}) {
   frame.setAttribute('sandbox', 'allow-scripts allow-pointer-lock');
   frame.setAttribute('allow', 'fullscreen; autoplay');
   splash.replaceWith(frame);
+  expandMobilePlayer();
   if (!countOnTouch) { frame.focus(); if (live) startSession(); return; }
   // Засчитаем, когда SDK в игре сообщит о первом касании или клавише (game.input).
   waitInput = true;
@@ -743,9 +751,14 @@ document.addEventListener('fullscreenchange', () => {
   // Вышли кнопкой «назад» или Esc — игра возвращается на место.
   else if (!document.fullscreenElement) setGameFs(false);
 });
-$('fsExit').onclick = () => { setGameFs(false); document.documentElement.classList.remove('game-playing'); };
+function collapsePlayer() {
+  mobilePlayerDismissed = true;
+  setGameFs(false);
+  document.documentElement.classList.remove('game-playing');
+}
+$('fsExit').onclick = collapsePlayer;
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !document.fullscreenElement) { setGameFs(false); document.documentElement.classList.remove('game-playing'); }
+  if (e.key === 'Escape' && !document.fullscreenElement && document.documentElement.matches('.game-playing, .game-fs')) collapsePlayer();
 });
 
 $('share').onclick = async () => {
