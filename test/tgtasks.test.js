@@ -60,7 +60,7 @@ before(async () => {
   publicDir = fs.mkdtempSync(path.join(os.tmpdir(), 'igrodrom-tgpub-'));
   server = createApp({
     dataDir, publicDir, adminEmails: ['owner@test.ru'], now: () => clock, previewSecret: SECRET, fetchImpl: fakeFetch,
-    telegram: { token: '1:test', username: 'gamely_test_bot', api: 'http://tg.test', enabled: true },
+    telegram: { token: '1:test', username: 'gamely_test_bot', api: 'http://tg.test', enabled: true, subscriptions: true },
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -72,6 +72,24 @@ after(async () => {
   await new Promise((r) => server.close(r));
   fs.rmSync(dataDir, { recursive: true, force: true });
   fs.rmSync(publicDir, { recursive: true, force: true });
+});
+
+test('заявка разработчика отправляет одно уведомление в личный чат владельца', async () => {
+  const { bot_url } = (await owner('GET', '/api/tasks')).data;
+  await start(112233, codeOf(bot_url));
+  await settle();
+  const author = browser();
+  await author('POST', '/api/register', { email: 'new-author@test.ru', password: 'secret123', name: 'Автор' });
+  const application = { studio: 'Новая студия', about: 'Делаю браузерные игры для PlayGamely.', contact: '@qa_author' };
+  assert.equal((await author('POST', '/api/developer/application', application)).status, 201);
+  assert.equal((await author('POST', '/api/developer/application', application)).status, 409);
+  await settle();
+  const notices = sent.filter((m) => m.text.startsWith('Новая заявка разработчика'));
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].chat_id, 112233);
+  assert.match(notices[0].text, /Новая студия/);
+  assert.doesNotMatch(notices[0].text, /qa_author/);
+  assert.match(notices[0].reply_markup.inline_keyboard[0][0].url, /\/admin#devs$/);
 });
 
 test('владелец заводит задание, чужим нельзя, канал проверяется', async () => {
@@ -181,7 +199,7 @@ test('режим poll: сервер сам забирает обновления
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'igrodrom-tgpoll-'));
   const app = createApp({
     dataDir: dir, publicDir, adminEmails: ['owner@test.ru'], now: () => clock, previewSecret: SECRET, fetchImpl: pollFetch,
-    telegram: { token: '1:test', username: 'gamely_test_bot', api: 'http://tg.test', enabled: true, mode: 'poll' },
+    telegram: { token: '1:test', username: 'gamely_test_bot', api: 'http://tg.test', enabled: true, subscriptions: true, mode: 'poll' },
   });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
   const saved = base;

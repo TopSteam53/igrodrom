@@ -295,6 +295,7 @@ export function createApp({
   const gamedev = createGameDev({
     db, now, send, readJson, readBody, HttpError, requireUser, requireDeveloper, requireModerator, isAdmin, isModerator, logAction, gameDir,
     previewSign: (id, exp) => sign(id, exp), CATEGORIES, AGES, unpackBuild, writeBuild, detectArt, avatarUrl,
+    notifyUpdate: (id, title, submittedAt) => tgtasks.notifyOwner(`version:${id}:${submittedAt}`, 'Обновление игры на проверке', title, 'games'),
   });
   const support = createSupport({ db, now, send, readJson, HttpError, requireUser, economy });
   const devref = createDevRef({ db, secret: previewSecret, secureCookies, cookies, send, requireDeveloper, siteUrl });
@@ -320,6 +321,15 @@ export function createApp({
   const tgtasks = createTgTasks({
     db, now, send, readJson, HttpError, requireUser, requireOwner, currentUser: (req) => currentUser(req), economy, logAction, siteUrl,
     secret: previewSecret, telegram, fetchImpl,
+    notificationOwnerId: () => {
+      if (officialGamesOwnerId) {
+        const owner = q.userById.get(Number(officialGamesOwnerId));
+        return isAdmin(owner) && !owner.blocked_at ? owner.id : null;
+      }
+      if (admins.size !== 1) return null;
+      const owner = q.userByEmail.get([...admins][0]);
+      return owner && !owner.blocked_at ? owner.id : null;
+    },
   });
   const gamejam = gamejamEnabled ? createGameJam({
     db, now, send, readJson, HttpError, currentUser, isAdmin, requireUser, requireDeveloper, requireModerator, requireOwner, logAction,
@@ -908,6 +918,11 @@ export function createApp({
         throw err;
       }
     } else insert();
+    tgtasks.notifyOwner(
+      `${entry ? 'jam' : 'game'}:${id}`,
+      entry ? 'Новая игра на геймджеме' : 'Новая игра на проверке',
+      title, entry ? 'gamejam' : 'games',
+    );
     send(res, 201, {
       game: {
         id, title, genre, cover, icon, status: 'pending', size, file_count: files.length, created_at: now, preview_url: previewUrl(id),
@@ -1001,9 +1016,13 @@ export function createApp({
     if (about.length < 20 || about.length > 1500) throw new HttpError(400, 'Расскажите о себе и играх: от 20 до 1500 символов');
     if (links.length > 500) throw new HttpError(400, 'Ссылки: до 500 символов');
     if (contact.length < 3 || contact.length > 200) throw new HttpError(400, 'Как с вами связаться: от 3 до 200 символов');
+    const updated = q.application.get(user.id);
+    if (updated?.status === 'pending') throw new HttpError(409, 'Заявка уже на рассмотрении');
+    if (updated?.status === 'approved') throw new HttpError(409, 'Вы уже разработчик');
     const t = now();
     q.upsertApplication.run(user.id, studio, about, links, contact, t, t);
     devref.remember(req, user.id);
+    tgtasks.notifyOwner(`developer:${user.id}:${t}`, 'Новая заявка разработчика', studio, 'devs');
     send(res, 201, { application: appView(q.application.get(user.id)) });
   }
 

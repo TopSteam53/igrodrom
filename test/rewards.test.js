@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server/app.js';
 import { STREAK_COINS, MAX_INVITES, INVITE_COINS, INVITED_COINS, INVITE_WEEK_PRIZES } from '../server/rewards.js';
 
-let server, base, dataDir, publicDir, gameId, otherId, gameTitle;
+let server, base, dataDir, publicDir, gameId, otherId, thirdId, gameTitle;
 const mail = [];
 let clock = Date.parse('2026-03-02T09:00:00Z'); // понедельник, 12:00 по Москве
 const DAY = 864e5;
@@ -16,7 +16,7 @@ const DAY = 864e5;
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'igrodrom-rew-'));
   publicDir = fs.mkdtempSync(path.join(os.tmpdir(), 'igrodrom-rewpub-'));
-  for (const slug of ['alpha', 'beta']) {
+  for (const slug of ['alpha', 'beta', 'gamma']) {
     fs.mkdirSync(path.join(publicDir, 'games', slug), { recursive: true });
     fs.writeFileSync(path.join(publicDir, 'games', slug, 'index.html'), '<html></html>');
     fs.writeFileSync(path.join(publicDir, 'games', slug, 'meta.json'), JSON.stringify({ title: slug, category: 'Аркады' }));
@@ -29,7 +29,7 @@ before(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
   const { games } = await (await fetch(`${base}/api/games`)).json();
-  [gameId, otherId] = games.map((g) => g.id).sort();
+  [gameId, otherId, thirdId] = games.map((g) => g.id).sort();
   gameTitle = games.find((g) => g.id === gameId).title;
 });
 
@@ -84,8 +84,7 @@ test('серия входов: растёт день за днём, круг и�
     assert.equal((await p('POST', '/api/me/coins/daily')).data.claimed, 0, 'второй раз за день — ничего');
     clock += DAY;
   }
-  // «Три дня подряд» и «Неделя подряд» — уведомлением через /api/me/news, один раз.
-  assert.deepEqual((await p('POST', '/api/me/news')).data.achievements.map((a) => a.key), ['streak3', 'streak7']);
+  // Серия продолжает начислять ежедневный бонус. Старые медали за вход больше не выдаются.
   assert.deepEqual((await p('POST', '/api/me/news')).data.achievements, []);
   // Поздно вечером и рано утром по Москве — разные дни, хотя по UTC это одни сутки.
   clock = Date.parse('2026-03-11T20:59:00Z'); // 23:59 МСК 11 марта — десятый день подряд
@@ -103,34 +102,29 @@ test('серия входов: растёт день за днём, круг и�
   const daily = (await history(p)).filter((h) => h.kind === 'daily');
   assert.equal(daily.length, 12);
   assert.equal(daily.reduce((n, h) => n + h.delta, 0), 5 + 6 + 7 + 8 + 10 + 12 + 20 + 5 + 6 + 7 + 8 + 5);
-  assert.equal(await coins(p), 50 + 99 + 5 + 20, 'подарок, бонусы и награды за «Три дня» и «Неделю подряд»');
+  assert.equal(await coins(p), 50 + 99, 'подарок и ежедневные бонусы');
   assert.equal((await browser()('POST', '/api/me/coins/daily')).status, 401);
 });
 
-test('достижения: условия по данным сайта, награда выдаётся один раз', async () => {
+test('игровые медали без монет: прогресс, сохранение старой медали и смена цели недели', async () => {
   clock = Date.parse('2026-03-16T09:00:00Z');
   const p = await player('ach@test.ru', 'Ачивка');
   let r = (await p('GET', '/api/me/rewards')).data;
   assert.equal(r.achievements.length >= 10, true);
-  assert.ok(r.achievements.every((a) => a.title && a.cond && a.coins >= 5 && a.coins <= 100 && a.earned_at === null));
+  assert.ok(r.achievements.every((a) => a.title && a.cond && a.coins === 0 && a.earned_at === null));
   assert.ok(r.achievements.every((a) => r.cats[a.cat] && ['bronze', 'silver', 'gold'].includes(a.tier) && a.icon), 'раздел, уровень, значок');
   const news = async () => (await p('POST', '/api/me/news')).data.achievements.map((a) => a.key).sort();
   assert.deepEqual(await news(), []);
 
-  // Аватарка — достижение при следующей загрузке профиля.
   await p('PUT', '/api/me/avatar', { preset: 3 });
+  assert.deepEqual(await news(), []);
+  const { user } = (await p('GET', '/api/me')).data;
+  const db = new DatabaseSync(path.join(dataDir, 'igrodrom.db'));
+  db.prepare("INSERT INTO player_achievements (user_id, key, at, seen_at) VALUES (?, 'avatar', ?, ?)").run(user.id, clock - DAY, clock);
+  db.close();
   r = (await p('GET', '/api/me/rewards')).data;
-  assert.equal(r.coins, 60);
-  assert.equal((await p('GET', '/api/me')).data.user.news, true, 'есть новость — шапка спросит /api/me/news');
-  assert.deepEqual(await news(), ['avatar']);
-  assert.equal((await p('GET', '/api/me')).data.user.news, false);
-  r = (await p('GET', '/api/me/rewards')).data;
-  assert.deepEqual(await news(), [], 'второй раз не показывается и не выдаётся');
-  assert.equal(r.coins, 60);
-  // Убрал аватарку — достижение остаётся, повторно не начисляется.
-  await p('PUT', '/api/me/avatar', { preset: null });
-  await p('PUT', '/api/me/avatar', { preset: 5 });
-  assert.equal((await p('GET', '/api/me/rewards')).data.coins, 60);
+  assert.ok(r.achievements.find((a) => a.key === 'avatar')?.earned_at);
+  assert.equal((await p('POST', '/api/shop/equip', { slot: 'badge', item: 'avatar' })).status, 200);
 
   // Рекорд — сразу после отправки результата.
   await p('POST', `/api/games/${gameId}/leaderboard`, { score: 10 });
@@ -139,20 +133,18 @@ test('достижения: условия по данным сайта, наг�
   const by = Object.fromEntries(r.achievements.map((a) => [a.key, a]));
   assert.ok(by.record.earned_at);
   assert.deepEqual([by.records5.value, by.records5.goal, by.records5.earned_at], [1, 5, null], 'прогресс «1 из 5»');
-  assert.equal(r.coins, 70);
-
-  // Почта подтверждена — «Настоящая почта». Потом отзыв (только с подтверждённой почтой) и покупка в игре.
-  assert.equal((await verify(p, 'ach@test.ru')).status, 200);
-  assert.equal(await coins(p), 80);
-  assert.equal((await p('PUT', `/api/games/${gameId}/reviews`, { text: 'Хорошая игра' })).status, 200);
-  assert.equal((await p('POST', `/api/games/${gameId}/coins/spend`, { amount: 5, title: 'Щит' })).status, 200);
+  assert.equal(r.coins, 50);
+  for (const id of [gameId, gameId, otherId, thirdId]) assert.equal((await p('POST', `/api/games/${id}/play`)).status, 200);
   r = (await p('GET', '/api/me/rewards')).data;
-  assert.deepEqual(await news(), ['email', 'record', 'review', 'spend']);
-  assert.equal(r.coins, 80 - 5 + 10 + 10);
-
-  const ach = (await history(p)).filter((h) => h.kind === 'achievement');
-  assert.deepEqual(ach.map((h) => h.title).sort(),
-    ['Достижение «Настоящая почта»', 'Достижение «Первая покупка»', 'Достижение «Первый отзыв»', 'Достижение «Первый рекорд»', 'Достижение «Своё лицо»']);
+  assert.deepEqual(r.explorerGoal, { progress: 3, goal: 3, ends: '2026-03-22' });
+  assert.ok(r.achievements.find((a) => a.key === 'weekExplorer')?.earned_at);
+  assert.deepEqual(await news(), ['play2', 'record', 'weekExplorer']);
+  assert.deepEqual(await news(), []);
+  assert.equal(r.coins, 50);
+  assert.deepEqual((await history(p)).filter((h) => h.kind === 'achievement'), []);
+  clock += 7 * DAY;
+  await p('POST', `/api/games/${gameId}/play`);
+  assert.equal((await p('GET', '/api/me/rewards')).data.explorerGoal.progress, 0);
   assert.equal((await browser()('GET', '/api/me/rewards')).status, 401);
 });
 
@@ -247,7 +239,7 @@ test('турнир недели: зачёт только по выбранной
   assert.ok((await keys(c)).includes('champion'));
   assert.ok((await keys(b)).includes('podium'));
   assert.ok(!(await keys(b)).includes('champion'));
-  assert.equal(await coins(c), start.c + 150 + 10 + 10 + 30 + 50, 'приз, «Первый рекорд», «Участник турнира», «Призёр», «Чемпион»');
+  assert.equal(await coins(c), start.c + 150, 'денежный баланс в монетках изменился только от турнирного приза');
 
   adm = (await owner('GET', '/api/admin/tournaments')).data;
   assert.deepEqual(adm.past.map((p) => p.week), ['2026-04-06']);
@@ -275,10 +267,10 @@ test('приглашения: подтверждение почты засчит
   assert.equal(await coins(host), hostStart);
 
   await verify(friend, 'friend@test.ru');
-  assert.equal(await coins(friend), 50 + INVITED_COINS + 10, 'подарок, награда за приглашение, «Настоящая почта»');
+  assert.equal(await coins(friend), 50 + INVITED_COINS, 'подарок и награда за приглашение');
   inv = (await host('GET', '/api/me/rewards')).data.invite;
   assert.deepEqual([inv.invited, inv.confirmed, inv.coins], [1, 1, INVITE_COINS]);
-  assert.equal(await coins(host), hostStart + INVITE_COINS + 20, 'награда и достижение «Позвал друга»');
+  assert.equal(await coins(host), hostStart + INVITE_COINS, 'награда за приглашение');
   const ref = (await history(host)).filter((h) => h.kind === 'referral');
   assert.deepEqual(ref.map((h) => [h.delta, h.title]), [[INVITE_COINS, 'Друг принял приглашение: Друг']]);
 
@@ -286,7 +278,7 @@ test('приглашения: подтверждение почты засчит
   await friend('POST', '/api/password/forgot', { email: 'friend@test.ru' });
   const reset = [...mail].reverse().find((m) => m.to === 'friend@test.ru').text.match(/reset\.html\?token=([\w-]+)/)[1];
   assert.equal((await friend('POST', '/api/password/reset', { token: reset, password: 'newsecret1' })).status, 200);
-  assert.equal(await coins(friend), 50 + INVITED_COINS + 10);
+  assert.equal(await coins(friend), 50 + INVITED_COINS);
   assert.equal((await host('GET', '/api/me/rewards')).data.invite.coins, INVITE_COINS);
 
   // Себя пригласить нельзя: с того же адреса, что при регистрации пригласившего…
@@ -300,7 +292,7 @@ test('приглашения: подтверждение почты засчит
   // Неизвестный код — просто регистрация.
   const stranger = await player('stranger@test.ru', 'Незнакомец', '10.1.0.4', { invite: 'AAAAAAAA' });
   await verify(stranger, 'stranger@test.ru');
-  for (const p of [same, twin, stranger]) assert.equal(await coins(p), 60, 'подарок и «Настоящая почта», без награды за приглашение');
+  for (const p of [same, twin, stranger]) assert.equal(await coins(p), 50, 'подарок за регистрацию');
   inv = (await host('GET', '/api/me/rewards')).data.invite;
   assert.deepEqual([inv.invited, inv.confirmed, inv.coins], [1, 1, INVITE_COINS]);
 
@@ -313,8 +305,8 @@ test('приглашения: подтверждение почты засчит
   const over = await player('over@test.ru', 'Сверх лимита', '10.1.0.6', { invite: code });
   await verify(last, 'last@test.ru');
   await verify(over, 'over@test.ru');
-  assert.equal(await coins(last), 50 + INVITED_COINS + 10, 'последнее в лимите приглашение ещё с наградой');
-  assert.equal(await coins(over), 60, 'сверх лимита — без');
+  assert.equal(await coins(last), 50 + INVITED_COINS, 'последнее в лимите приглашение ещё с наградой');
+  assert.equal(await coins(over), 50, 'сверх лимита — только подарок за регистрацию');
   inv = (await host('GET', '/api/me/rewards')).data.invite;
   assert.deepEqual([inv.confirmed, inv.coins, inv.limit], [MAX_INVITES, 2 * INVITE_COINS, MAX_INVITES]);
 });
@@ -341,8 +333,8 @@ test('приглашения без почты: друг засчитан за �
   for (const f of friends) await play(f, otherId); // вторая игра — в тот же день, дни не важны
   inv = (await boss('GET', '/api/me/rewards')).data.invite;
   assert.deepEqual([inv.confirmed, inv.coins, inv.pending.length], [3, 3 * INVITE_COINS, 0]);
-  assert.equal(await coins(friends[0]), 50 + INVITED_COINS + 10, 'подарок, награда за приглашение, «Первые шаги»');
-  assert.equal(await coins(boss), bossStart + 3 * INVITE_COINS + 20 + 30, 'награды, «Позвал друга», «Компания»');
+  assert.equal(await coins(friends[0]), 50 + INVITED_COINS, 'подарок и награда за приглашение');
+  assert.equal(await coins(boss), bossStart + 3 * INVITE_COINS, 'награды за приглашения');
 
   // Рамка за трёх друзей открыта и надевается; значок за пятерых — нет, и не продаётся.
   const shop = (await boss('GET', '/api/shop')).data;
@@ -357,7 +349,7 @@ test('приглашения без почты: друг засчитан за �
   assert.equal((await boss('GET', '/api/me')).data.user.news, true);
   const news = (await boss('POST', '/api/me/news')).data;
   assert.deepEqual([news.friends.names.length, news.friends.coins, news.friends.unlocked.map((u) => u.id)], [3, 3 * INVITE_COINS, ['frame:soul']]);
-  assert.deepEqual(news.achievements.map((a) => a.key), ['invite', 'invite3']);
+  assert.deepEqual(news.achievements, []);
   assert.equal((await boss('POST', '/api/me/news')).data.friends, null);
   assert.equal((await boss('GET', '/api/me')).data.user.news, false);
 

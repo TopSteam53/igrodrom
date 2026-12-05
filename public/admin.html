@@ -1453,7 +1453,10 @@ $('srcDays').onclick = (e) => { const b = e.target.closest('[data-days]'); if (b
 let tkData = null;
 async function loadTasks() {
   const d = tkData = await api('GET', '/api/admin/tasks');
-  $('tkRules').innerHTML = d.enabled
+  $('tkForm').classList.toggle('hidden', !d.subscriptions);
+  $('tkRules').innerHTML = !d.subscriptions
+    ? 'Архив заданий за подписку. Уже выданные награды проверяются по прежним условиям.'
+    : d.enabled
     ? `Игрок подписывается на канал и подтверждает подписку в боте <b>@${esc(d.bot)}</b>. ${d.hold_days} дней подписка перепроверяется: отписался — монетки списываются.
        Бот должен быть админом канала (без прав на публикацию) — проверьте кнопкой «Бот».`
     : 'Бот не настроен на сервере (TG_BOT_TOKEN, TG_BOT_USERNAME, TG_API в .env) — игроки заданий не видят.';
@@ -1462,7 +1465,7 @@ async function loadTasks() {
     kpi('Подписались', fmt(sum('joined')), 'через задания, всего'),
     kpi('Остались', fmt(sum('kept') + sum('holding')), `из них прошли ${d.hold_days} дней — ${fmt(sum('kept'))}`),
     kpi('Отписались', fmt(sum('left_n')), 'монетки списаны'),
-    kpi('Активных заданий', fmt(d.tasks.filter((t) => t.active).length), `всего — ${fmt(d.tasks.length)}`),
+    kpi('Активных заданий', fmt(d.subscriptions ? d.tasks.filter((t) => t.active).length : 0), `всего — ${fmt(d.tasks.length)}`),
   ].join('');
   $('tkTable').innerHTML = d.tasks.length ? `<thead><tr><th>Задание</th><th class="n">Награда</th><th class="n">Подписались</th><th class="n">Держатся</th>
     <th class="n">Прошли ${d.hold_days} дн.</th><th class="n">Отписались</th><th class="n">Лимит</th><th></th></tr></thead><tbody>${d.tasks.map((t) =>
@@ -1470,9 +1473,10 @@ async function loadTasks() {
       ${t.advertiser ? `<br><small class="mut">Реклама: ${esc(t.advertiser)}${t.erid ? `, erid ${esc(t.erid)}` : ''}</small>` : ''}</td>
       <td class="n">${fmt(t.reward)}</td><td class="n">${fmt(t.joined)}</td><td class="n">${fmt(t.holding)}</td><td class="n">${fmt(t.kept)}</td>
       <td class="n">${fmt(t.left_n)}</td><td class="n">${t.max_subs ? fmt(t.max_subs) : '—'}</td>
-      <td class="acts"><button class="btn sm" data-tk-probe="${t.id}">Бот</button><button class="btn sm" data-tk-edit="${t.id}">Изменить</button>
-        <button class="btn sm" data-tk-toggle="${t.id}">${t.active ? 'Выключить' : 'Включить'}</button></td></tr>`).join('')}</tbody>`
-    : '<tbody><tr><td class="mut">Заданий пока нет — добавьте свой канал ниже.</td></tr></tbody>';
+      <td class="acts"><button class="btn sm" data-tk-probe="${t.id}">Бот</button>${d.subscriptions
+        ? `<button class="btn sm" data-tk-edit="${t.id}">Изменить</button><button class="btn sm" data-tk-toggle="${t.id}">${t.active ? 'Выключить' : 'Включить'}</button>`
+        : ''}</td></tr>`).join('')}</tbody>`
+    : '<tbody><tr><td class="mut">История заданий пуста.</td></tr></tbody>';
 }
 function tkFormReset(t = null) {
   $('tkId').value = t ? t.id : '';
@@ -1520,15 +1524,15 @@ async function loadAchievementStats() {
   $('achKpis').innerHTML = [
     kpi('Игроков', fmt(d.players)),
     kpi('Выдано достижений', fmt(total), `в среднем ${d.players ? (total / d.players).toFixed(1) : 0} на игрока`),
-    kpi('Монеток за достижения', fmt(d.coins)),
+    kpi('Монеток начислено ранее', fmt(d.coins)),
     kpi('Самое частое', top?.earned ? esc(top.title) : '—', top?.earned ? `у ${fmt(top.earned)} игроков` : ''),
   ].join('');
   $('achTable').innerHTML = Object.entries(d.cats).map(([c, name]) => {
     const rows = d.list.filter((a) => a.cat === c);
-    return `<tbody><tr class="grp"><th colspan="5">${esc(name)}</th></tr>${rows.map((a) => {
+    return `<tbody><tr class="grp"><th colspan="4">${esc(name)}</th></tr>${rows.map((a) => {
       const pct = d.players ? Math.round((a.earned / d.players) * 100) : 0;
       return `<tr><td><div class="u-cell">${Igr.medalHTML(a)}<div><b>${esc(a.title)}</b><div class="mut">${esc(a.cond)}</div></div></div></td>
-        <td>${TIER_NAME[a.tier]}</td><td class="n">${fmt(a.coins)}</td>
+        <td>${TIER_NAME[a.tier]}</td>
         <td class="n"><div class="pct"><span class="inv-bar"><i style="width:${pct}%"></i></span>${fmt(a.earned)}, ${pct}%</div></td>
         <td>${a.last_at ? when(a.last_at) : '<span class="mut">—</span>'}</td></tr>`;
     }).join('')}</tbody>`;

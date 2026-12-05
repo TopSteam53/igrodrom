@@ -55,8 +55,8 @@
       <p class="mut streak-note" id="streakNote"></p>
     </div>
   <section class="sec hidden" id="tasks" style="scroll-margin-top:90px">
-    <div class="sec-head"><h2>Задания</h2></div>
-    <div class="tasks" id="taskList"></div>
+    <div class="sec-head"><h2>Цель недели</h2></div>
+    <div class="panel" id="taskList"></div>
   </section>
   <section class="sec" id="invite" style="scroll-margin-top:90px">
     <div class="sec-head"><h2>Позовите друзей</h2></div>
@@ -164,7 +164,7 @@ const DEV = {
 const ROLE = { owner: 'владелец', moderator: 'модератор' };
 
 // ---------- вкладки ----------
-const TAB_OF = { coins: 'coins', games: 'games', rewards: 'rewards', achievements: 'rewards', invite: 'rewards', tasks: 'rewards', shop: 'shop' };
+const TAB_OF = { coins: 'coins', games: 'games', rewards: 'rewards', achievements: 'rewards', invite: 'rewards', tasks: 'rewards', shop: 'shop', medals: 'shop' };
 function openTab(name, keepHash) {
   document.querySelectorAll('.acc-tab').forEach((t) => {
     const on = t.dataset.tab === name;
@@ -178,6 +178,7 @@ document.querySelector('.acc-tabs').onclick = (e) => { const t = e.target.closes
 const fromHash = () => {
   const h = location.hash.slice(1);
   openTab(TAB_OF[h] || 'rewards', true);
+  if (h === 'medals') queueMicrotask(() => { shopCat = 'badge'; tryOn = null; renderShop(); });
   if (h === 'achievements' || h === 'invite' || h === 'tasks') document.getElementById(h)?.scrollIntoView();
 };
 window.addEventListener('hashchange', fromHash);
@@ -292,14 +293,13 @@ const dateShort = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric
 let achCats = {};
 function renderAchievements(list) {
   const got = list.filter((a) => a.earned_at);
-  const coins = got.reduce((n, a) => n + a.coins, 0);
   $('achCount').textContent = `${got.length} из ${list.length}`;
   const tiers = ['gold', 'silver', 'bronze'].map((t) => [t, got.filter((a) => a.tier === t).length]);
   $('achSum').classList.remove('hidden');
   $('achSum').innerHTML = `<div class="ach-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${list.length}" aria-valuenow="${got.length}"
       aria-label="Получено достижений: ${got.length} из ${list.length}"><i style="width:${Math.round((got.length / list.length) * 100)}%"></i></div>
     <div class="ach-sum-t">${tiers.map(([t, n]) => `<span class="ach-tier">${Igr.medalHTML({ tier: t, icon: 'medal' }, !n)}<b>${n}</b></span>`).join('')}
-      <span class="ach-earned">${COIN_SVG}<b>${fmt(coins)}</b> монеток за достижения</span></div>`;
+      ${got.length ? '<a href="#medals">Показать медаль рядом с именем</a>' : ''}</div>`;
   const card = (a) => {
     const done = !!a.earned_at;
     const pct = Math.min(100, Math.round((a.value / a.goal) * 100));
@@ -307,7 +307,7 @@ function renderAchievements(list) {
       <div class="ach-body"><b>${esc(a.title)}</b><span class="mut">${esc(a.cond)}</span>
         ${done ? `<span class="ach-date">${BADGE_SVG}Получено ${dateShort(a.earned_at)}</span>`
           : a.goal > 1 ? `<span class="ach-prog"><span class="inv-bar"><i style="width:${pct}%"></i></span><span class="mut">${fmt(a.value)} из ${fmt(a.goal)}</span></span>` : ''}</div>
-      <span class="ach-coins">${COIN_SVG}${fmt(a.coins)}</span></div>`;
+      </div>`;
   };
   const cats = Object.keys(achCats).length ? Object.keys(achCats) : [...new Set(list.map((a) => a.cat))];
   $('achList').innerHTML = cats.map((c) => {
@@ -348,14 +348,17 @@ function renderInvite(inv) {
     ? `Вы пригласили ${fmt(inv.limit)} друзей — это максимум для наград. Друзья по ссылке по-прежнему могут присоединиться.`
     : `Своя же ссылка в другом аккаунте не считается. Награды — за первых ${fmt(inv.limit)} друзей.`;
 }
-async function renderTasks() {
-  const data = await Igr.loadTasks();
-  const ok = !!(data && data.enabled && data.tasks.length);
-  $('tasks').classList.toggle('hidden', !ok);
-  if (ok) $('taskList').innerHTML = data.tasks.map((t) => Igr.taskHTML(t, data)).join('');
-  if (ok && location.hash === '#tasks') $('tasks').scrollIntoView();
+function renderWeeklyGoal(goal) {
+  if (!goal) return;
+  const completed = goal.progress >= goal.goal;
+  const ends = dateShort(Date.parse(`${goal.ends}T12:00:00Z`));
+  $('taskList').innerHTML = `<h3>Открытия недели</h3>
+    <p>До ${esc(ends)} включительно впервые сыграйте в три игры из каталога.</p>
+    <p><progress value="${goal.progress}" max="${goal.goal}" aria-label="Новые игры за неделю"></progress> ${goal.progress} из ${goal.goal}</p>
+    ${completed ? '<a href="#medals">Цель выполнена. Выбрать медаль</a>' : '<a href="/#all">Выбрать игру</a>'}`;
+  $('tasks').classList.remove('hidden');
+  if (location.hash === '#tasks') $('tasks').scrollIntoView();
 }
-document.addEventListener('igr:tasks', renderTasks);
 async function loadRewards() {
   const r = await fetch('/api/me/rewards');
   if (!r.ok) return;
@@ -364,7 +367,7 @@ async function loadRewards() {
   renderStreak(data.streak);
   renderAchievements(data.achievements);
   renderInvite(data.invite);
-  renderTasks();
+  renderWeeklyGoal(data.explorerGoal);
   loadInviteBoard();
   Igr.checkNews(); // достижения, выданные только что, — уведомлением (и событием igr:news)
 }

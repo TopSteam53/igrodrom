@@ -208,7 +208,7 @@
       for (const it of f.unlocked) show.push(() => toast('Открыто за друзей — наденьте в Витрине', { kind: 'gift', title: it.title }));
     }
     for (const a of n.achievements) {
-      show.push(() => toast(`Новое достижение, +${coinsText(a.coins)}`, { kind: 'ach', title: a.title, icon: medalHTML(a) }));
+      show.push(() => toast('Медаль доступна в профиле', { kind: 'ach', title: a.title, icon: medalHTML(a) }));
     }
     show.forEach((fn, i) => setTimeout(fn, i * 650));
     if (show.length) document.dispatchEvent(new CustomEvent('igr:news', { detail: n }));

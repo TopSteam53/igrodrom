@@ -252,7 +252,7 @@ export function createAdmin({
     send(res, 200, {
       players, cats: ACH_CATS,
       coins: one("SELECT COALESCE(SUM(delta), 0) AS n FROM coin_ledger WHERE kind = 'achievement'").n,
-      list: ACHIEVEMENTS.map((a) => ({ key: a.key, title: a.title, cond: a.cond, cat: a.cat, tier: a.tier, icon: a.icon, coins: a.coins,
+      list: ACHIEVEMENTS.map((a) => ({ key: a.key, title: a.title, cond: a.cond, cat: a.cat, tier: a.tier, icon: a.icon, coins: 0,
         earned: got.get(a.key)?.n || 0, last_at: got.get(a.key)?.last_at || null })),
     });
   }

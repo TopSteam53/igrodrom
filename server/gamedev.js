@@ -97,7 +97,7 @@ export function metaView(g) {
 
 export function createGameDev({
   db, now, send, readJson, readBody, HttpError, requireUser, requireDeveloper, requireModerator, isAdmin, isModerator,
-  logAction, gameDir, previewSign, CATEGORIES, AGES, unpackBuild, writeBuild, detectArt, avatarUrl,
+  logAction, gameDir, previewSign, CATEGORIES, AGES, unpackBuild, writeBuild, detectArt, avatarUrl, notifyUpdate = () => {},
 }) {
   const q = {
     game: db.prepare('SELECT * FROM games WHERE id = ?'),
@@ -226,12 +226,17 @@ export function createGameDev({
       await swapIn(id, next);
       const art = detectArt(files, game);
       q.replaceBuild.run(size, files.length, art.cover, art.icon, now(), id);
-      if (game.status === 'rejected') db.prepare("UPDATE games SET status = 'pending', reject_reason = NULL WHERE id = ?").run(id);
+      if (game.status === 'rejected') {
+        db.prepare("UPDATE games SET status = 'pending', reject_reason = NULL WHERE id = ?").run(id);
+        notifyUpdate(id, game.title, now());
+      }
       return send(res, 200, { replaced: true, yandex_sdk: yandexSdk });
     }
     await fs.promises.rm(`${gameDir(id)}.next`, { recursive: true, force: true });
     await writeBuild(files, `${gameDir(id)}.next`);
-    q.setNext.run('pending', null, size, files.length, now(), id);
+    const submittedAt = now();
+    q.setNext.run('pending', null, size, files.length, submittedAt, id);
+    notifyUpdate(id, game.title, submittedAt);
     send(res, 200, { replaced: false, next_status: 'pending', yandex_sdk: yandexSdk });
   }
 

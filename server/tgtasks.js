@@ -20,7 +20,7 @@ export function telegramFromEnv(env = process.env) {
   const token = String(env.TG_BOT_TOKEN || '').trim();
   const username = String(env.TG_BOT_USERNAME || '').trim().replace(/^@/, '');
   return {
-    token, username, enabled: !!(token && username),
+    token, username, enabled: !!(token && username), subscriptions: env.TG_SUBSCRIPTION_TASKS_ENABLED === '1',
     api: String(env.TG_API || 'https://api.telegram.org').trim().replace(/\/+$/, ''),
     // Наш сервер Telegram не видит в обе стороны: вебхук до него не доходит, поэтому по умолчанию сервер сам
     // забирает обновления (getUpdates через прокси). webhook — если сервер Telegram доступен.
@@ -75,10 +75,18 @@ export function migrateTgTasks(db) {
       UNIQUE (task_id, tg_id)
     );
     CREATE INDEX IF NOT EXISTS tg_subs_by_check ON tg_subs(status, checked_at);
+    CREATE TABLE IF NOT EXISTS tg_admin_notices (
+      event_id TEXT PRIMARY KEY,
+      message TEXT NOT NULL,
+      section TEXT NOT NULL,
+      next_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      sent_at INTEGER
+    );
   `);
 }
 
-export function createTgTasks({ db, now, send, readJson, HttpError, requireUser, requireOwner, currentUser, economy, logAction, siteUrl, secret, telegram, fetchImpl = fetch }) {
+export function createTgTasks({ db, now, send, readJson, HttpError, requireUser, requireOwner, currentUser, economy, logAction, siteUrl, secret, telegram, notificationOwnerId = () => null, fetchImpl = fetch }) {
   const tg = telegram || telegramFromEnv({});
   const hookSecret = createHmac('sha256', secret).update('tg-webhook').digest('hex').slice(0, 48);
   const q = {
@@ -90,6 +98,10 @@ export function createTgTasks({ db, now, send, readJson, HttpError, requireUser,
     addCode: db.prepare('INSERT INTO tg_codes (code, user_id, created_at) VALUES (?, ?, ?)'),
     dropCodes: db.prepare('DELETE FROM tg_codes WHERE user_id = ? OR created_at < ?'),
     task: db.prepare('SELECT * FROM tg_tasks WHERE id = ?'),
+    noticeAdd: db.prepare('INSERT OR IGNORE INTO tg_admin_notices (event_id, message, section, next_at) VALUES (?, ?, ?, ?)'),
+    noticeDue: db.prepare('SELECT * FROM tg_admin_notices WHERE sent_at IS NULL AND attempts < 5 AND next_at <= ? ORDER BY next_at LIMIT 10'),
+    noticeSent: db.prepare('UPDATE tg_admin_notices SET sent_at = ? WHERE event_id = ?'),
+    noticeFailed: db.prepare('UPDATE tg_admin_notices SET attempts = attempts + 1, next_at = ? WHERE event_id = ?'),
     active: db.prepare('SELECT * FROM tg_tasks WHERE active = 1 ORDER BY id'),
     all: db.prepare(`SELECT t.*, COUNT(s.user_id) AS joined, COALESCE(SUM(s.status = 'left'), 0) AS left_n,
                        COALESCE(SUM(s.status = 'kept'), 0) AS kept, COALESCE(SUM(s.status = 'paid'), 0) AS holding
@@ -134,6 +146,40 @@ export function createTgTasks({ db, now, send, readJson, HttpError, requireUser,
     ...(buttons && { reply_markup: { inline_keyboard: buttons } }),
   }).catch(() => {});
 
+  let delivering = false;
+  let stopped = false;
+  async function deliverNotices() {
+    if (!tg.enabled || stopped || delivering) return;
+    delivering = true;
+    try {
+      const ownerId = notificationOwnerId();
+      const chatId = ownerId && q.link.get(ownerId)?.tg_id;
+      if (!chatId) return;
+      for (const notice of q.noticeDue.all(now())) {
+        if (stopped) break;
+        try {
+          await call('sendMessage', {
+            chat_id: chatId, text: notice.message,
+            reply_markup: { inline_keyboard: [[{ text: 'Открыть админку', url: `${siteUrl}/admin#${notice.section}` }]] },
+          }, { tries: 1 });
+          if (!stopped) q.noticeSent.run(now(), notice.event_id);
+        } catch {
+          if (!stopped) q.noticeFailed.run(now() + (notice.attempts + 1) * 60_000, notice.event_id);
+        }
+      }
+    } finally { delivering = false; }
+  }
+  const runNotices = () => deliverNotices().catch(() => console.error('Telegram: не удалось обработать очередь уведомлений'));
+  const noticeTimer = tg.enabled && setInterval(runNotices, 30_000).unref();
+
+  function notifyOwner(eventId, title, name, section) {
+    if (!tg.enabled) return;
+    try {
+      q.noticeAdd.run(eventId, `${title}\n${name.replace(/\s+/gu, ' ').trim()}`, section, now());
+      runNotices();
+    } catch { console.error('Telegram: не удалось поставить уведомление в очередь'); }
+  }
+
   function botUrl(userId) {
     const fresh = q.codeOf.get(userId, now() - CODE_TTL / 2);
     let code = fresh?.code;
@@ -150,7 +196,7 @@ export function createTgTasks({ db, now, send, readJson, HttpError, requireUser,
   async function claim(userId, tgId, task) {
     const had = q.sub.get(task.id, userId);
     if (had) return had.status === 'left' ? 'left' : 'done';
-    if (!task.active || isFull(task)) return 'closed';
+    if (!tg.subscriptions || !task.active || isFull(task)) return 'closed';
     if (q.subByTg.get(task.id, tgId)) return 'used';
     const member = await isMember(task.chat, tgId);
     if (member === null) return 'error';
@@ -190,7 +236,7 @@ export function createTgTasks({ db, now, send, readJson, HttpError, requireUser,
   });
 
   function list(req, res) {
-    if (!tg.enabled) return send(res, 200, { enabled: false, tasks: [] });
+    if (!tg.enabled || !tg.subscriptions) return send(res, 200, { enabled: false, tasks: [] });
     const user = currentUser(req);
     const tasks = q.active.all().map((t) => view(t, user && q.sub.get(t.id, user.id))).filter((t) => t.status || !isFull(q.task.get(t.id)));
     const linked = !!(user && q.link.get(user.id));
@@ -201,6 +247,7 @@ export function createTgTasks({ db, now, send, readJson, HttpError, requireUser,
     const user = requireUser(req);
     const task = q.task.get(id);
     if (!tg.enabled || !task) throw new HttpError(404, 'Задание не найдено');
+    if (!tg.subscriptions) return send(res, 200, { status: 'closed' });
     const l = q.link.get(user.id);
     if (!l) return send(res, 200, { status: 'need_link', bot_url: botUrl(user.id) });
     const status = await claim(user.id, l.tg_id, task);
@@ -221,6 +268,7 @@ export function createTgTasks({ db, now, send, readJson, HttpError, requireUser,
 
   // Пройти все открытые задания: выполненные — наградить, остальные — прислать кнопки подписки.
   async function runTasks(chatId, userId, tgId) {
+    if (!tg.subscriptions) return reply(chatId, 'Игровая цель недели доступна в профиле Gamely.', [backButton]);
     const open = q.active.all().filter((t) => !q.sub.get(t.id, userId));
     if (!open.length) return reply(chatId, 'Все задания выполнены. Новые появятся на Gamely.', [backButton]);
     for (const t of open) {
@@ -237,7 +285,9 @@ export function createTgTasks({ db, now, send, readJson, HttpError, requireUser,
     if (!row) {
       const known = q.linkByTg.get(from.id);
       if (known) return runTasks(msg.chat.id, known.user_id, from.id);
-      return reply(msg.chat.id, 'Это бот Gamely. Откройте задание на сайте и нажмите «Проверить» — бот подтвердит подписку и начислит монетки.',
+      return reply(msg.chat.id, tg.subscriptions
+        ? 'Это бот Gamely. Откройте задание на сайте и нажмите «Проверить».'
+        : 'Игровая цель недели доступна в профиле Gamely.',
         [[{ text: 'Открыть Gamely', url: `${siteUrl}/account#tasks` }]]);
     }
     const mine = q.link.get(row.user_id);
@@ -304,7 +354,7 @@ export function createTgTasks({ db, now, send, readJson, HttpError, requireUser,
   async function adminList(req, res) {
     requireOwner(req);
     if (tg.enabled) await sweep(25).catch(() => {});
-    send(res, 200, { enabled: tg.enabled, bot: tg.username, hold_days: HOLD_DAYS, default_reward: TASK_REWARD, tasks: q.all.all() });
+    send(res, 200, { enabled: tg.enabled, subscriptions: !!tg.subscriptions, bot: tg.username, hold_days: HOLD_DAYS, default_reward: TASK_REWARD, tasks: q.all.all() });
   }
   function fields(body, old = {}) {
     const chat = normChat(body.chat ?? old.chat);
@@ -321,6 +371,7 @@ export function createTgTasks({ db, now, send, readJson, HttpError, requireUser,
   }
   async function create(req, res) {
     const owner = requireOwner(req);
+    if (!tg.subscriptions) throw new HttpError(409, 'Новые задания за подписку отключены');
     const f = fields(await readJson(req));
     const { lastInsertRowid } = q.addTask.run(f.chat, f.title, f.reward, f.max, f.advertiser, f.erid, now());
     logAction(owner, 'task.create', Number(lastInsertRowid), f.title, `${f.chat}, ${f.reward} монеток`);
@@ -351,7 +402,8 @@ export function createTgTasks({ db, now, send, readJson, HttpError, requireUser,
   }
 
   return {
-    stop: () => { clearInterval(timer); polling = false; },
+    notifyOwner,
+    stop: () => { clearInterval(timer); clearInterval(noticeTimer); polling = false; stopped = true; },
     route(p, m) {
       let mm;
       if (p === '/api/tasks' && m === 'GET') return list;

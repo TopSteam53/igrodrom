@@ -1,5 +1,5 @@
 // Награды для игроков: серия входов, достижения, турнир недели по рекордам и приглашения друзей.
-// Награда — монетки (каждая пишется в coin_ledger: daily, achievement, tournament, referral), за друзей — ещё
+// За серию, турнир и приглашения начисляются монетки. За друзей выдаются ещё
 // предметы витрины, которые не купить (shop.js, INVITE_ITEMS).
 // Всё выдаётся один раз: отметка «выдано» и начисление идут одной транзакцией, повторный запрос ничего не даёт.
 // Крона нет: итоги прошедшей недели подводит первый запрос после её конца.
@@ -15,6 +15,7 @@ export const TOURNAMENT_PRIZES = [150, 100, 50];
 const KLONDIKE_ID = sha256('demo:klondike').slice(0, 16);
 const KLONDIKE_BOARDS = new Set(['points-1', 'points-3']);
 const WEEKLY_MISSION_COINS = 5;
+const WEEKLY_EXPLORER_GOAL = 3;
 // Приглашения (решения пользователя 27.10.2026: почта не нужна — SMTP нет; хватит двух разных игр). Друг засчитан,
 // когда сыграл в INVITE_GAMES разных игр (или подтвердил почту, когда она заработает).
 export const INVITE_COINS = 100;  // пригласившему за засчитанного друга
@@ -34,7 +35,9 @@ const SHOP_SQL = () => ITEMS.filter((i) => !i.invite).map((i) => `'${i.id}'`).jo
 // cat — раздел в профиле, tier — медаль (bronze/silver/gold), icon — рисунок медали (ACH_ICONS в public/app.js).
 // Ключи не меняем: они хранятся у игроков (player_achievements) и в users.badge.
 export const ACH_CATS = { play: 'Игры', records: 'Рекорды', friends: 'Друзья', social: 'Отзывы и авторы', streak: 'Постоянство', style: 'Витрина и профиль', events: 'Турниры' };
+const ACTIVE_MEDAL_CATS = new Set(['play', 'records', 'events']);
 export const ACHIEVEMENTS = [
+  { key: 'weekExplorer', cat: 'play', tier: 'silver', icon: 'compass', title: 'Открытия недели', cond: 'За одну неделю впервые сыграть в три игры', value: (s) => s.weekExplored, goal: WEEKLY_EXPLORER_GOAL },
   { key: 'play2', cat: 'play', tier: 'bronze', icon: 'gamepad', title: 'Первые шаги', cond: 'Сыграть в две разные игры', coins: 10, value: (s) => s.games, goal: 2 },
   { key: 'play5', cat: 'play', tier: 'silver', icon: 'compass', title: 'Любопытный', cond: 'Сыграть в пять разных игр', coins: 25, value: (s) => s.games, goal: 5 },
   { key: 'play15', cat: 'play', tier: 'gold', icon: 'map', title: 'Исследователь', cond: 'Сыграть в пятнадцать разных игр', coins: 60, value: (s) => s.games, goal: 15 },
@@ -263,6 +266,7 @@ export function createRewards({
     inviteCoins: db.prepare(`SELECT COALESCE(SUM(delta), 0) AS n FROM coin_ledger
                              WHERE user_id = ? AND kind = 'referral' AND ref LIKE 'invite:%'`),
     played: db.prepare('INSERT OR IGNORE INTO user_played_games (user_id, game_id, first_at) VALUES (?, ?, ?)'),
+    explored: db.prepare('SELECT COUNT(*) AS n FROM user_played_games WHERE user_id = ? AND first_at >= ? AND first_at < ?'),
     playedCount: db.prepare('SELECT COUNT(*) AS n FROM user_played_games WHERE user_id = ?'),
     grantItem: db.prepare('INSERT OR IGNORE INTO user_items (user_id, item, bought_at) VALUES (?, ?, ?)'),
     // Уведомления пригласившему: засчитанные друзья, которых он ещё не видел.
@@ -362,9 +366,16 @@ export function createRewards({
 
   // ---------- достижения ----------
   const achievementView = (a, at = null, s = null) => ({
-    key: a.key, title: a.title, cond: a.cond, coins: a.coins, goal: a.goal, earned_at: at, cat: a.cat, tier: a.tier, icon: a.icon,
+    key: a.key, title: a.title, cond: a.cond, coins: 0, goal: a.goal, earned_at: at, cat: a.cat, tier: a.tier, icon: a.icon,
     value: s ? Math.min(a.goal, Number(a.value(s)) || 0) : a.goal,
   });
+
+  function explorerGoal(userId) {
+    const week = weekOf(now());
+    const end = addDays(week, 7);
+    const count = q.explored.get(userId, midnight(week), midnight(end)).n;
+    return { progress: Math.min(count, WEEKLY_EXPLORER_GOAL), goal: WEEKLY_EXPLORER_GOAL, ends: addDays(week, 6) };
+  }
 
   function progress(userId) {
     const s = q.progress.get(userId);
@@ -372,6 +383,7 @@ export function createRewards({
     // Серия, которая уже прервалась, в счётчике профиля не показывается — нужны дни подряд.
     const today = dayOf(now());
     if (s.day !== today && s.day !== addDays(today, -1)) s.streak = 0;
+    s.weekExplored = explorerGoal(userId).progress;
     return s;
   }
 
@@ -380,20 +392,17 @@ export function createRewards({
     const s = progress(userId);
     if (!s) return [];
     const have = new Set(q.earned.all(userId).map((r) => r.key));
-    const fresh = ACHIEVEMENTS.filter((a) => !have.has(a.key) && a.value(s) >= a.goal);
+    const fresh = ACHIEVEMENTS.filter((a) => ACTIVE_MEDAL_CATS.has(a.cat) && !have.has(a.key) && a.value(s) >= a.goal);
     if (!fresh.length) return [];
     const t = now();
-    return tx(() => fresh.filter((a) => {
-      if (!q.grant.run(userId, a.key, t).changes) return false;
-      credit(userId, a.coins, 'achievement', `Достижение «${a.title}»`, a.key);
-      return true;
-    })).map((a) => achievementView(a, t));
+    return tx(() => fresh.filter((a) => q.grant.run(userId, a.key, t).changes)).map((a) => achievementView(a, t));
   }
 
   function achievementList(userId) {
     const s = progress(userId);
     const at = new Map(q.earned.all(userId).map((r) => [r.key, r.at]));
-    return ACHIEVEMENTS.map((a) => achievementView(a, at.get(a.key) ?? null, at.has(a.key) ? null : s));
+    return ACHIEVEMENTS.filter((a) => at.has(a.key) || ACTIVE_MEDAL_CATS.has(a.cat))
+      .map((a) => achievementView(a, at.get(a.key) ?? null, at.has(a.key) ? null : s));
   }
 
   // ---------- турнир недели ----------
@@ -691,7 +700,7 @@ export function createRewards({
     checkAchievements(user.id);
     send(res, 200, {
       streak: streakInfo(user.id), achievements: achievementList(user.id), cats: ACH_CATS,
-      invite: inviteInfo(user.id), coins: q.coins.get(user.id).coins,
+      explorerGoal: explorerGoal(user.id), invite: inviteInfo(user.id), coins: q.coins.get(user.id).coins,
     });
   }
 
