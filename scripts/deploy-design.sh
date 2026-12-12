@@ -59,7 +59,7 @@ git -C "$stage" add -f public server Dockerfile package.json
 git -C "$stage" -c user.name='PlayGamely Deploy' -c user.email=deploy@playgamely.ru \
   commit --allow-empty -m "Снимок кода VPS перед выкладкой"
 echo "Проверяю совместимость оформления с исходным образом РСЯ"
-if ! git diff --binary "$base" "$release" -- public server   ':!public/games/catalog.json' ':!public/home.css' ':!public/index.html' ':!public/account.html' ':!public/admin.html'   ':!public/cabinet.html' ':!public/developers.html' ':!public/games/ballsort/index.html' ':!server/app.js'  | git -C "$stage" apply --3way; then
+if ! git diff --binary "$base" "$release" -- public server   ':!public/games/catalog.json' ':!public/home.css' ':!public/index.html' ':!public/account.html' ':!public/admin.html'   ':!public/cabinet.html' ':!public/developers.html' ':!public/games/ballsort/index.html' ':!public/games/ballsort/meta.json' ':!server/app.js'  | git -C "$stage" apply --3way; then
   printf '%s\n' 'Релиз расходится с кодом VPS. Контейнеры и рабочие файлы не менялись.'
   git -C "$stage" diff --name-only --diff-filter=U
   exit 2
@@ -69,18 +69,23 @@ python3 "$stage/.port-design.py" "$stage" "$release"
 rm -f "$stage/.port-design.py"
 git -C "$stage" add public server
 # Обновляем описания одной игры в локальном каталоге. Игры, добавленные на VPS, остаются.
-python3 - "$stage" <<'PY_CATALOG'
-import json, pathlib, sys
+python3 - "$stage" "$release" <<'PY_CATALOG'
+import json, pathlib, subprocess, sys
 root = pathlib.Path(sys.argv[1])
 file = root / 'public/games/catalog.json'
 data = json.loads(file.read_text())
-meta = json.loads((root / 'public/games/ballsort/meta.json').read_text())
+path = 'public/games/ballsort/meta.json'
+release = json.loads(subprocess.check_output(['git', 'show', sys.argv[2] + ':' + path]))
+updates = {key: release[key] for key in ('description', 'how_to_play')}
+meta = json.loads((root / path).read_text())
+meta.update(updates)
+(root / path).write_text(json.dumps(meta, ensure_ascii=False, indent=2) + '\n')
 for game in data['games']:
-    if game['id'] == 'ballsort':
-        game.update({key: meta[key] for key in ('description', 'how_to_play')})
+    if game.get('id') == 'ballsort':
+        game.update(updates)
 file.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
 PY_CATALOG
-git -C "$stage" add public/games/catalog.json
+git -C "$stage" add public/games/catalog.json public/games/ballsort/meta.json
 if git -C "$stage" diff --cached --quiet; then
   printf '%s\n' 'Эти файлы уже применены.'
   exit 0
