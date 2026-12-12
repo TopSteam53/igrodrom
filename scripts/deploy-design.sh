@@ -6,20 +6,25 @@ cd /opt/igrodrom
 base=9c70b34b7002eeafee0a177d12846700895145ed
 release=${1:?Укажите хеш коммита релиза}
 [[ "$release" =~ ^[a-f0-9]{40}$ ]] || exit 2
-git diff --quiet && git diff --cached --quiet || {
-  printf '%s\n' 'Есть локальные правки. Сначала нужно сверить их с релизом.'
-  git status --short
-  exit 2
-}
 live_head=$(git rev-parse HEAD)
 git fetch https://github.com/TopSteam53/igrodrom.git refs/heads/release/playgamely-design-games
 git merge-base --is-ancestor "$release" FETCH_HEAD && git merge-base --is-ancestor "$base" "$release"
 stage=$(mktemp -d /tmp/playgamely-design.XXXXXX)
 backup="/var/backups/igrodrom/design-$(date +%Y%m%d-%H%M%S)"
 rollback=false
+publish_started=false
 cleanup() {
   local status=$?
   trap - EXIT
+  if "$publish_started"; then
+    while IFS= read -r file; do
+      if [[ -f "$backup/source/$file" ]]; then
+        cp -p "$backup/source/$file" "$file"
+      elif [[ -f "$file" ]]; then
+        rm -f "$file"
+      fi
+    done < "$backup/paths"
+  fi
   if "$rollback"; then
     printf '%s\n' 'Проверка после запуска не прошла. Возвращаю прежний образ.'
     docker compose -f docker-compose.yml -f "$backup/rollback.yml" up -d --no-deps --no-build --force-recreate app || true
@@ -29,17 +34,38 @@ cleanup() {
 }
 trap cleanup EXIT
 git worktree add --detach "$stage" "$live_head"
-if ! git diff --binary "$base" "$release" -- public server games-src test | git -C "$stage" apply --3way; then
+# Снимок текущего кода, включая файлы, добавленные на сервере вручную.
+# Файлы окружения и база не копируются в Git.
+for dir in public server; do
+  cp -a "$dir/." "$stage/$dir/"
+done
+cp -p Dockerfile package.json "$stage/"
+git -C "$stage" add public server Dockerfile package.json
+git -C "$stage" -c user.name='PlayGamely Deploy' -c user.email=deploy@playgamely.ru \
+  commit --allow-empty -m "Снимок кода VPS перед выкладкой"
+snapshot=$(git -C "$stage" rev-parse HEAD)
+if ! git diff --binary "$base" "$release" -- public server ':!public/games/catalog.json' | git -C "$stage" apply --3way; then
   printf '%s\n' 'Релиз расходится с кодом VPS. Контейнеры и рабочие файлы не менялись.'
   git -C "$stage" diff --name-only --diff-filter=U
   exit 2
 fi
+# Обновляем описания одной игры в локальном каталоге. Игры, добавленные на VPS, остаются.
+python3 - "$stage" <<'PY_CATALOG'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+file = root / 'public/games/catalog.json'
+data = json.loads(file.read_text())
+meta = json.loads((root / 'public/games/ballsort/meta.json').read_text())
+for game in data['games']:
+    if game['id'] == 'ballsort':
+        game.update({key: meta[key] for key in ('description', 'how_to_play')})
+file.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+PY_CATALOG
+git -C "$stage" add public/games/catalog.json
 if git -C "$stage" diff --cached --quiet; then
   printf '%s\n' 'Эти файлы уже применены.'
   exit 0
 fi
-git -C "$stage" -c user.name='PlayGamely Deploy' -c user.email=deploy@playgamely.ru commit -m "PlayGamely · release $release"
-stage_commit=$(git -C "$stage" rev-parse HEAD)
 container=$(docker compose ps -q app)
 [[ -n "$container" ]] || { printf '%s\n' 'Контейнер app не запущен'; exit 2; }
 play_hash=$(docker compose exec -T app sha256sum /data/games/3c852adb8e21d886/js/game.js | cut -d' ' -f1)
@@ -53,6 +79,11 @@ docker build -t "$new_image" "$stage"
 docker tag "$(docker inspect --format '{{.Image}}' "$container")" "$old_image"
 mkdir -p "$backup"
 cp -p .env "$backup/.env"
+git -C "$stage" diff --cached --name-only "$snapshot" > "$backup/paths"
+mkdir -p "$backup/source"
+while IFS= read -r file; do
+  if [[ -f "$file" ]]; then cp -p --parents "$file" "$backup/source"; fi
+done < "$backup/paths"
 printf '%s\n' "$live_head" > "$backup/git-head"
 printf 'services:\n  app:\n    image: %s\n' "$old_image" > "$backup/rollback.yml"
 printf 'services:\n  app:\n    image: %s\n' "$new_image" > "$backup/release.yml"
@@ -72,12 +103,28 @@ docker compose -f docker-compose.yml -f "$backup/release.yml" up -d --no-deps --
 curl --retry 10 --retry-delay 2 --retry-all-errors --max-time 8 -fsS https://playgamely.ru/healthz >/dev/null
 curl -fsS --max-time 15 https://playgamely.ru/ > "$backup/check-home.html"
 grep -q 'festive.css' "$backup/check-home.html"
+curl -fsS --max-time 15 https://playgamely.ru/portal-design.css > "$backup/check-portal.css"
+cmp "$backup/check-portal.css" "$stage/public/portal-design.css" 
 curl -fsS --max-time 15 "https://playgamely.ru/play/3c852adb8e21d886/js/game.js?release=${release:0:12}" > "$backup/check-perekup.js"
 cmp "$backup/check-perekup.js" "$stage/public/releases/perekup/js/game.js"
 curl -fsS --max-time 15 "https://playgamely.ru/play/465a35d9aae15df1/?release=${release:0:12}" > "$backup/check-ballsort.html"
 grep -q 'Зимний сезон' "$backup/check-ballsort.html"
-git merge --ff-only "$stage_commit"
+# Сохраняем только файлы релиза, сохраняя правки VPS для будущих сборок.
+while IFS= read -r file; do
+  if [[ -f "$backup/source/$file" ]]; then
+    cmp "$file" "$backup/source/$file"
+  elif [[ -e "$file" ]]; then
+    printf 'Файл %s появился во время сборки\n' "$file"
+    exit 2
+  fi
+done < "$backup/paths"
+publish_started=true
+while IFS= read -r file; do
+  mkdir -p "$(dirname "$file")"
+  cp -p "$stage/$file" "$file"
+done < "$backup/paths"
 project=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$(docker compose ps -q app)")
 if [[ -n "$project" ]]; then docker tag "$new_image" "$project-app:latest"; fi
 rollback=false
+publish_started=false
 printf '\nВыложено на https://playgamely.ru/\nРезервная копия: %s\n' "$backup"
