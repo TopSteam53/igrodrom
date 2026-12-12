@@ -1,0 +1,18 @@
+.pg-winter{height:34px;position:relative;background:linear-gradient(180deg,#13323655,transparent)}
+.pg-lights{position:absolute;inset:0;display:flex;overflow:hidden;pointer-events:none}
+.pg-lights svg{overflow:visible;flex:none}
+.pg-lights ellipse[style]{filter:drop-shadow(0 0 5px currentColor);animation:pg-shimmer 3.8s ease-in-out var(--delay) infinite alternate}
+@keyframes pg-shimmer{from{opacity:.62}to{opacity:1}}
+.pg-winter .pg-snow-switch{position:absolute;right:max(12px,env(safe-area-inset-right));top:3px;display:flex;align-items:center;gap:6px;border-radius:20px;min-height:32px;padding:4px 11px;background:var(--panel);color:var(--ink-2);border:1px solid var(--key-line);font:650 13px var(--text);cursor:pointer}
+.pg-winter .pg-snow-switch[hidden]{display:none}
+.pg-snow-switch svg{width:17px;height:17px}
+.pg-snow-switch i{width:7px;height:7px;border-radius:50%;background:var(--field)}
+.pg-snow-switch[aria-pressed=true] i{background:#56dfbd;box-shadow:0 0 8px #48f4b77a}
+.pg-snow-switch[aria-pressed=true] svg{color:#8fdaff}
+[data-theme=light] .pg-snow-switch[aria-pressed=true] svg{color:#1374a1}
+.home-logo:has(.pg-santa){position:relative}
+.home-logo .pg-santa{position:absolute;top:-.87em;left:-.57em;width:1.55em;height:1.3em;transform:rotate(-18deg);pointer-events:none}
+.pg-snowfall{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:8}
+[data-theme=light] .pg-snowfall{filter:drop-shadow(0 1px 1px #5b86b7)}
+@media(prefers-reduced-motion:reduce){.pg-lights ellipse[style]{animation:none}.pg-snowfall{display:none}}
+.home-page:has(.pg-winter) .home-catalog{scroll-margin-top:var(--pg-header-offset,112px)}
