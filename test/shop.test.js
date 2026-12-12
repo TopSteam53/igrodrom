@@ -64,16 +64,16 @@ test('каталог: рамки, цвета, значки, платные зв�
   assert.equal(r.status, 200);
   assert.equal(r.data.coins, 50, 'подарок новичку');
   const slots = (s) => r.data.items.filter((i) => i.slot === s).length;
-  assert.equal(slots('frame'), 16);
-  assert.equal(slots('color'), 10);
-  assert.equal(slots('icon'), 9);
-  assert.equal(slots('avatar'), 17);
+  assert.equal(slots('frame'), 19);
+  assert.equal(slots('color'), 13);
+  assert.equal(slots('icon'), 12);
+  assert.equal(slots('avatar'), 20);
   const sold = r.data.items.filter((i) => !i.invite);
   assert.ok(r.data.items.every((i) => !i.owned && !i.equipped));
   assert.ok(sold.every((i) => Number.isInteger(i.price) && i.price > 0 && i.tier === tierOf(i.price)), 'цена и редкость по цене');
   assert.deepEqual(r.data.items.filter((i) => i.invite).map((i) => [i.id, i.invite, i.tier]),
     [['frame:soul', 3, 'exclusive'], ['icon:leader', 5, 'exclusive'], ['avatar:33', 10, 'exclusive']], 'за друзей');
-  assert.equal(sold.filter((i) => i.anim).length, 28, 'анимированные новинки');
+  assert.equal(sold.filter((i) => i.anim).length, 40, 'анимированные новинки');
   for (const i of ITEMS.filter((x) => x.slot === 'avatar')) assert.ok(fs.existsSync(path.join(PUBLIC, i.image)), i.image);
   assert.equal((await browser()('GET', '/api/shop')).status, 401, 'без входа витрины нет');
 });
@@ -190,9 +190,12 @@ test('каждый предмет витрины нарисован на сай�
   const css = fs.readFileSync(path.join(PUBLIC, 'style.css'), 'utf8');
   for (const i of ITEMS) {
     // FRAME_ART, FRAME_FX и ICON_ART в app.js — объекты, ключ с отступом в 6 пробелов
-    if (i.slot === 'frame' || i.slot === 'icon') assert.match(app, new RegExp(`\\n {6}${i.key}: `), i.id);
+    if (fs.existsSync(path.join(PUBLIC, 'profile-art', i.key + '.svg'))) {
+      assert.ok(fs.existsSync(path.join(PUBLIC, 'profile-art', i.key + '-still.svg')));
+      assert.ok(app.includes('/profile-art/' + i.key + '.svg'));
+    } else if (i.slot === 'frame' || i.slot === 'icon') assert.match(app, new RegExp(`\\n {6}${i.key}: `), i.id);
     if (i.slot === 'color') assert.match(css, new RegExp(`\\.nc-${i.key}[{,]`), i.id);
-    if (i.anim && i.slot === 'avatar') assert.match(fs.readFileSync(path.join(PUBLIC, i.image), 'utf8'), /@keyframes/, i.image);
+    if (i.anim && i.slot === 'avatar') assert.match(fs.readFileSync(path.join(PUBLIC, i.image), 'utf8'), /@keyframes|<animate(?:Transform)?\b/, i.image);
   }
 });
 
