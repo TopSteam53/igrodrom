@@ -56,7 +56,7 @@ def verify_image(image,env,values):
     trap 'kill "$pid" 2>/dev/null || true' EXIT
     for i in $(seq 1 35); do
       kill -0 "$pid"
-      if wget -qO /tmp/config.json http://127.0.0.1:3000/api/config; then
+      if wget -qO /tmp/config.json http://127.0.0.1:3000/api/config 2>/dev/null; then
         cat /tmp/config.json
         exit 0
       fi
@@ -93,6 +93,56 @@ def inventory():
     if not seen:
         print('Нет настроек формата ADS_YANDEX_...=R-A-...')
 
+def placements(root):
+    values={}
+    for pattern in ('playgamely-entry-pass/*/compose.yml','playgamely-rewarded/*/compose.yml',
+                    'playgamely-yandex/*/compose.yml','playgamely-game-ads/*/rsya-blocks.yml'):
+        for path in root.glob(pattern):
+            if path.is_symlink() or not path.resolve().is_relative_to(root):
+                continue
+            for key,value in blocks(path.read_text()).items():
+                require(values.get(key,value)==value, 'Конфликт блока '+key)
+                values[key]=value
+    require(values.keys()==FIELDS.keys(),'Проверьте блоки РСЯ: '+str(FIELDS.keys()-values.keys()))
+    return values
+
+def apply_layout(current,image):
+    # Make the layout independent of the ad network and keep the running handlers.
+    backup=BACKUPS/time.strftime('layout-%Y%m%d-%H%M%S')
+    backup.mkdir(mode=0o700)
+    stage=backup/'new'
+    stage.mkdir()
+    probe=run('docker','create','--network','none',image)
+    try:
+        for name in ['home.css','portal-design.css','gamejam.js','gamejam.css','admin.html']:
+            run('docker','cp',probe+':/app/public/'+name,str(stage/name))
+    finally:
+        run('docker','rm','-v',probe)
+    logo=re.search(r'<a class="logo pg-logo"[^>]*>.*?</a>',(stage/'admin.html').read_text(),re.S)
+    require(logo and 'catalog-grid-group' in (stage/'home.css').read_text(),'Проверьте стили образа')
+    files=['home.css','portal-design.css','gamejam.css','gamejam.js']
+    for page in ['account','admin','cabinet','developers']:
+        name=page+'.html'
+        run('docker','cp',current+':/app/public/'+name,str(backup/name))
+        html=(backup/name).read_text()
+        if 'logo pg-logo' in html:
+            continue
+        cls='pg-admin-page' if page=='admin' else 'pg-secondary-page'
+        html=html.replace('<body>',f'<body class="pg-page {cls}">',1).replace('<header class="top">','<header class="top pg-header">',1)
+        html=html.replace(' — Gamely</title>',' — PlayGamely</title>',1)
+        html,n=re.subn(r'<a class="logo"[^>]*>.*?</a>',lambda m:logo[0],html,count=1,flags=re.S)
+        require(n and 'portal-design.css' in html and 'pg-page' in html,'Проверьте страницу '+page)
+        (stage/name).write_text(html)
+        files.append(name)
+    for name in files:
+        if name.endswith('.css') or name.endswith('.js'):
+            if run('docker','exec',current,'sh','-c','if test -f /app/public/'+name+'; then echo yes; fi'):
+                run('docker','cp',current+':/app/public/'+name,str(backup/name))
+        (stage/name).chmod(0o644)
+        run('docker','cp',str(stage/name),current+':/app/public/'+name)
+    require('catalog-grid-group' in get('home.css'),'Проверьте home.css')
+    print('Сетка каталога обновлена. Копия:',backup,flush=True)
+
 def main():
     os.umask(0o077)
     os.chdir(ROOT)
@@ -107,9 +157,13 @@ def main():
     require(image.startswith('sha256:72775cb85bd2'),'Проверьте хеш собранного образа')
     require(shutil.disk_usage('/var/lib/docker').free>640*1024**2,'Недостаточно места')
     require(json.loads(get('healthz')).get('ok'),'Сайт недоступен')
-    source=Path(sys.argv[1]).resolve(strict=True)
-    require(source.is_relative_to(BACKUPS) or source.is_relative_to(Path('/opt')), 'Неверный путь')
-    values=blocks(source.read_text())
+    if sys.argv[1]=='--publish':
+        apply_layout(current,image)
+        values=placements(Path('/opt'))
+    else:
+        source=Path(sys.argv[1]).resolve(strict=True)
+        require(source.is_relative_to(BACKUPS) or source.is_relative_to(Path('/opt')), 'Неверный путь')
+        values=blocks(source.read_text())
     validate(values)
     cfg=json.loads(run(*compose,'config','--format','json'))['services']['app']
     env=cfg['environment']
@@ -159,7 +213,9 @@ def main():
     up=['up','-d','--no-deps','--no-build','--force-recreate','app']
     switched=False
     try:
-        write_env(previous+b'\n# PlayGamely RSYA\n'+ad_file.read_bytes())
+        lines=previous.splitlines(keepends=True)
+        kept=b''.join(line for line in lines if line.split(b'=',1)[0].strip().decode().removeprefix('export ') not in restored)
+        write_env(kept+b'\n# PlayGamely RSYA\n'+ad_file.read_bytes())
         actual=json.loads(run(*after,'config','--format','json'))['services']['app']['environment']
         require(actual=={**env,**restored},'Настройки Compose отличаются от ожидаемых')
         switched=True
