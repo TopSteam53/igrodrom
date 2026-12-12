@@ -13,6 +13,11 @@ if [[ -n "$reuse_backup" ]]; then
 fi
 [[ "$release" =~ ^[a-f0-9]{40}$ ]] || exit 2
 live_head=$(git rev-parse HEAD)
+free_before_kib=$(df -Pk /var/lib/docker | awk 'END {print $4}')
+if (( free_before_kib < 1572864 )); then
+  printf '%s\n' 'Для сборки нужно не менее 1,5 ГБ свободного места. Контейнер не переключался.'
+  exit 2
+fi
 git fetch https://github.com/TopSteam53/igrodrom.git refs/heads/release/playgamely-design-games
 git merge-base --is-ancestor "$release" FETCH_HEAD && git merge-base --is-ancestor "$base" "$release"
 stage=$(mktemp -d /tmp/playgamely-design.XXXXXX)
