@@ -543,7 +543,14 @@ function addTube(){
   if(!window.Gamely||!sdk){toast('Бонус доступен на PlayGamely');return}
   busy=true;ensureAudio();
   if(sel>=0){lower();updUI()}
-  Gamely.watchReward(sdk,tubeBtn,toast).then(function(ok){
+  // Older cached SDKs expose ads.rewarded without the watchReward helper.
+  Promise.resolve().then(function(){
+    if(typeof Gamely.watchReward==='function')return Gamely.watchReward(sdk,tubeBtn,toast);
+    return sdk.ads.rewarded().then(function(r){
+      if(r&&r.shown===true&&r.rewarded===true)return true;
+      toast('Реклама сейчас недоступна или не досмотрена');return false;
+    });
+  }).catch(function(){toast('Не удалось загрузить рекламу');return false}).then(function(ok){
     busy=false;
     if(!ok||extra||won)return;
     touched=true;extra=true;tubes.push([]);build();save();

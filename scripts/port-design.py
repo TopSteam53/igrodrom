@@ -38,6 +38,10 @@ if merged.returncode:
                     if line.startswith(('<<<<<<<', '=======', '>>>>>>>'))), flush=True)
     raise SystemExit('Нужно сверить исходник главной из контейнера')
 save(page, merged.stdout)
+css = 'public/home.css'
+if (root / css).exists() and text(css) not in (source(base, css), source(revision, css)):
+    raise SystemExit('Нужно сверить локальные стили home.css')
+save(css, source(revision, css))
 (root / '.home-before').unlink()
 (root / '.home-after').unlink()
 
@@ -45,12 +49,18 @@ logo = re.search(r'<svg aria-hidden="true" class="pad"[^>]*>.*?</svg>', merged.s
 for name in ['account', 'admin', 'cabinet', 'developers']:
     file = f'public/{name}.html'
     live = text(file)
-    live = replace_once(live, '</head>', '<link rel="stylesheet" href="portal-design.css">\n</head>', file)
-    linked, count = re.subn(
-        r'(<a\b[^>]*class="[^"]*\blogo\b[^"]*"[^>]*>)(?:PlayGamely|Gamely)(</a>)',
-        lambda m: m[1] + logo + '<span>Play<b>Gamely</b></span>' + m[2], live, count=1)
-    if count:
-        live = linked
+    if 'portal-design.css' not in live:
+        live = replace_once(live, '</head>', '<link rel="stylesheet" href="portal-design.css">\n</head>', file)
+    classes = 'pg-page pg-' + ('admin' if name == 'admin' else 'secondary') + '-page'
+    live = live.replace('<body>', f'<body class="{classes}">', 1)
+    live = live.replace('<header class="top">', '<header class="top pg-header">', 1)
+    live = live.replace(' — Gamely</title>', ' — PlayGamely</title>', 1)
+    live, count = re.subn(
+        r'(<a\b[^>]*class="logo(?: pg-logo)?"[^>]*>).*?</a>',
+        lambda m: m[1].replace('class="logo"', 'class="logo pg-logo"').replace('aria-label="Gamely,', 'aria-label="PlayGamely,')
+        + logo + '<span>Play<b>Gamely</b></span></a>', live, count=1, flags=re.S)
+    if not count or 'pg-page' not in live or 'pg-header' not in live:
+        raise SystemExit('Нужно сверить шапку ' + file)
     save(file, live)
 
 balls = 'public/games/ballsort/index.html'

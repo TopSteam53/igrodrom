@@ -210,3 +210,9 @@
   .home-header .top-in { gap: 6px; }
   .home-jam-actions a { font-size: 14px; }
 }
+
+/* Keep both groups in one grid even on hosts with an older style.css. */
+.home-catalog #grid > .catalog-grid-group { display: contents; }
+.home-catalog .catalog-grid-group > * { min-width: 0; }
+.home-catalog .catalog-ad { grid-column: 1 / -1; margin: 0; }
+.home-catalog .catalog-ad-filtered { display: none !important; }

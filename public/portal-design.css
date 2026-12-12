@@ -39,3 +39,18 @@
 .pg-publish h1 { margin:0; }
 .pg-publish p { color:var(--ink-2); margin:10px 0 16px; }
 #applyPanel { padding:clamp(18px,4vw,34px); border-radius:22px; }
+:root:not([data-theme=light]) .pg-page {
+  --a:var(--pg-accent); --link:var(--pg-accent); --start:var(--pg-accent);
+  --on-ink:#101115;
+}
+.pg-page .me-card { padding:clamp(14px,2vw,26px); }
+.pg-page :is(.adm-nav button,.acc-tab,.tab).on {
+  background:var(--pg-accent,#bdff56); color:#101115;
+}
+.pg-admin-page .queues { grid-template-columns:repeat(4,minmax(0,1fr)); }
+@media(max-width:1050px){.pg-admin-page .queues{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){
+  .pg-page .acc-tabs{overflow-x:auto}
+  .pg-page .me-card{overflow-wrap:anywhere}
+  .pg-header .pg-logo{font-size:18px;gap:5px}
+}
