@@ -438,10 +438,6 @@ initHeader({ onSearch: (q) => setState({ q }) });
 
 loadCatalog().then(async ({ live, games: list }) => {
   games = list;
-  if (!live) return g;
-    if (updatedArt.has(g.id) && g.cover === 'cover.jpg') return { ...g, cover_url: updatedArt.get(g.id) };
-    return !g.cover_url && artwork.has(g.id) ? { ...g, cover_url: artwork.get(g.id) } : g;
-  });
   if (!live) $('staticNote').classList.remove('hidden');
   renderPicks();
   render();
