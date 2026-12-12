@@ -12,10 +12,13 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="gamejam.css">
 <link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="winter.css">
+<link rel="stylesheet" href="festive.css">
+<script defer src="winter.js"></script>
 </head>
 <body class="home-page">
 <header class="top home-header"><div class="w top-in">
-  <a class="logo home-logo" href="index.html" aria-label="PlayGamely, на главную">PlayGamely</a>
+  <a class="logo home-logo" href="index.html" aria-label="PlayGamely, на главную"><svg aria-hidden="true" class="pad" viewBox="0 0 13 11" fill=currentColor><path fill-rule="evenodd" d="M2 0h1v1H2zm8 0h1v1h-1zM3 1h1v1H3zm6 0h1v1H9zM2 2h9v1h1v2h1v5H9V8H4v2H0V5h1V3h1zm1 2v1H2v1h1v1h1V6h1V5H4V4zm6 0v1h1V4zM8 6v1h1V6z"/></svg><div>Play<span>Gamely</span></div></a>
   <nav class="home-nav" aria-label="Основная навигация">
     <a class="home-nav-games" href="#all" data-catalog-link>Игры</a>
     <a class="hidden" id="jamNav" href="/gamejam">Геймджем</a>
@@ -25,13 +28,31 @@
       <input id="q" name="q" type="search" placeholder="Найти игру" autocomplete="off" aria-label="Поиск игр">
     </form>
   </div>
+  <button type="button" class="pg-like" id="favorites" aria-pressed="false" aria-label="Избранное" title="Избранное"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 21 3 12C-3 4 7 0 12 6 17 0 27 4 21 12Z"/></svg></button>
   <a class="btn home-login" id="login" href="login.html">Войти</a>
 </div></header>
 <div class="static-note hidden" id="staticNote"><div class="w">Демо-версия без сервера: оценки, счётчики и кабинет авторов работают в полной версии.</div></div>
 
 <main class="w home-main">
   <div id="home">
+    <div class="pg-promo">
+    <section class="hero hidden" id="hero" aria-roledescription="карусель" aria-label="Подборка игр">
+      <div id="heroSlides"></div>
+      <div class="hero-nav">
+        <button class="hero-arrow" id="heroPrev" type="button" aria-label="Предыдущая игра"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+        <div class="hero-dots" id="heroDots"></div>
+        <button class="hero-arrow" id="heroNext" type="button" aria-label="Следующая игра"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+      </div>
+    </section>
     <section class="home-jam hidden" id="jamHome" aria-labelledby="jamHomeTitle">
+      <svg class="cup" aria-hidden="true" viewBox="0 0 50 28" shape-rendering="crispEdges">
+<path fill="#ffe478" d="M6 4h1v2h2v1H7v2H6V7H4V6h2zM42 13h1v2h2v1h-2v2h-1v-2h-2v-1h2zM12 19h1v1h1v1h-1v1h-1v-1h-1v-1h1z"/>
+<path fill="#fff" d="M39 2h1v1h1v1h-1v1h-1V4h-1V3h1zM4 16h1v1H4zM46 7h1v1h-1zM35 21h1v1h-1zM15 1h1v1h-1z"/>
+<path fill="#512158" d="M16 2h18v2h4v8h-2v2h-4v2h-2v2h-2v3h3v2h2v4H17v-4h2v-2h3v-3h-2v-2h-2v-2h-4v-2h-2V4h4z"/>
+<path fill="#ffb628" d="M13 5h24v6h-2v2H15v-2h-2z"/><path fill="#8151d8" d="M15 7h20v4H15z"/>
+<path fill="#eb7620" d="M17 3h16v9h-2v3h-2v2h-2v5h3v2H20v-2h3v-5h-2v-2h-2v-3h-2z"/>
+<path fill="#ffd52e" d="M17 3h14v9h-2v2h-2v2h-5v-2h-2v-3h-2V6h-1zM24 18h2v4h-2zM19 23h12v2H19z"/>
+<path fill="#fff7ac" d="M17 3h16v2H17zm2 3h2v5h-2zm1 17h6v1h-6z"/><path fill="#ce5a1f" d="M24 6h2v2h3v1h-1v1h-1v3h-1v-1h-2v1h-1v-3h-1V9h-1V8h3z"/></svg>
       <div class="home-jam-intro">
         <p class="home-jam-status" id="jamHomeStatus"></p>
         <h1 id="jamHomeTitle">Декабрьский геймджем</h1>
@@ -46,14 +67,7 @@
         <a class="home-jam-skip" href="#all" data-catalog-link>Сразу к играм</a>
       </div>
     </section>
-    <section class="sec hidden" id="jamHomeEntries" aria-labelledby="jamHomeEntriesTitle">
-      <div class="sec-head"><h2 id="jamHomeEntriesTitle">Игры геймджема</h2><a class="home-text-link" href="/gamejam">Весь геймджем</a></div>
-      <div class="row-scroll jam-home-games" id="jamHomeGames" tabindex="0" role="group" aria-labelledby="jamHomeEntriesTitle"></div>
-    </section>
-    <section class="home-picks hidden" id="homePicks" aria-labelledby="homePicksTitle">
-      <div class="sec-head"><h2 id="homePicksTitle">Во что сыграть</h2><a class="home-text-link" href="#all" data-catalog-link>Все игры</a></div>
-      <div class="home-picks-grid" id="homePicksGames"></div>
-    </section>
+    </div>
   </div>
 
   <section class="sec home-catalog" id="all">
@@ -89,15 +103,17 @@
   </section>
 
   <div id="homeMore">
-    <section class="sec hidden" id="recentSec"><div class="sec-head"><h2>Продолжить играть</h2></div><div class="mini-row" id="recent"></div></section>
-    <section class="hero hidden" id="hero" aria-roledescription="карусель" aria-label="Подборка игр">
-      <div id="heroSlides"></div>
-      <div class="hero-nav">
-        <button class="hero-arrow" id="heroPrev" type="button" aria-label="Предыдущая игра"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
-        <div class="hero-dots" id="heroDots"></div>
-        <button class="hero-arrow" id="heroNext" type="button" aria-label="Следующая игра"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
-      </div>
+    <section class="sec hidden" id="jamHomeEntries" aria-labelledby="jamHomeEntriesTitle">
+      <div class="sec-head"><h2 id="jamHomeEntriesTitle">Игры геймджема</h2><a class="home-text-link" href="/gamejam">Весь геймджем</a></div>
+      <div class="row-scroll jam-home-games" id="jamHomeGames" tabindex="0" role="group" aria-labelledby="jamHomeEntriesTitle"></div>
     </section>
+    <section class="home-picks hidden" id="homePicks" aria-labelledby="homePicksTitle">
+      <div class="sec-head"><h2 id="homePicksTitle">Во что сыграть</h2><a class="home-text-link" href="#all" data-catalog-link>Все игры</a></div>
+      <div class="home-picks-grid" id="homePicksGames"></div>
+    </section>
+
+    <section class="sec hidden" id="recentSec"><div class="sec-head"><h2>Продолжить играть</h2></div><div class="mini-row" id="recent"></div></section>
+
     <section class="sec hidden" id="tourSec" aria-label="Турнир недели"></section>
     <section class="sec hidden" id="inviteSec" aria-label="Позовите друзей"></section>
     <section class="sec hidden" id="freshSec"><div class="sec-head"><h2>Новые игры</h2></div><div class="row-scroll" id="fresh"></div></section>
@@ -128,6 +144,40 @@ let state = { q: params.get('q') || '', cat: params.get('category') || pageCat, 
 let games = [];
 const PICK_SLUGS = ['avgust-kotorogo-ne-bylo', 'perekup-ot-hlama-do-klada', 'hungry-raccoon'];
 const CARDS_BEFORE_AD = 12;
+const savedGames = new Set();
+const savedKey = 'pg.favorites.v1';
+try {
+  const ids = JSON.parse(localStorage.getItem(savedKey));
+  if (Array.isArray(ids)) ids.forEach(id => savedGames.add(id));
+} catch {}
+let onlySaved = false;
+function likeButton(g) {
+  return `<button type="button" class="pg-like" data-like="${esc(g.id)}" aria-label="Избранное — ${esc(g.title)}" aria-pressed="${savedGames.has(g.id)}"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 21 3 12C-3 4 7 0 12 6 17 0 27 4 21 12Z"/></svg></button>`;
+}
+function tile(g,i) {
+  return `<div class="pg-tile">${cardHTML(g,i)}${likeButton(g)}</div>`;
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-like]');
+  if (!button) return;
+  const id = button.dataset.like;
+  if (savedGames.has(id)) savedGames.delete(id); else savedGames.add(id);
+  try { localStorage.setItem(savedKey, JSON.stringify([...savedGames])); } catch {}
+  for (const el of document.querySelectorAll('[data-like]')) {
+    if (el.dataset.like === id) el.setAttribute('aria-pressed', String(savedGames.has(id)));
+  }
+  if (onlySaved) render();
+});
+$('favorites').onclick = () => {
+  onlySaved = !onlySaved;
+  $('favorites').setAttribute('aria-pressed',String(onlySaved));
+  $('q').value = '';
+  setState({q:'',cat:''});
+  window.scrollTo(0,0);
+};
+function visibleGame(g) {
+  return (!onlySaved || savedGames.has(g.id)) && (!state.cat || g.genre === state.cat) && matches(g, state.q);
+}
 let homeAdReady = false;
 let homeAdStarted = false;
 
@@ -159,7 +209,7 @@ function render() {
   $('chips').innerHTML = [`<a class="chip ${state.cat ? '' : 'on'}" href="${Igr.homeUrl()}" data-cat="">Все</a>`,
     ...cats.map((c) => `<a class="chip ${c === state.cat ? 'on' : ''}" href="${Igr.catUrl(c)}" data-cat="${esc(c)}">${esc(c)}</a>`)].join('');
 
-  const filtering = state.q || state.cat;
+  const filtering = state.q || state.cat || onlySaved;
   $('home').classList.toggle('hidden', !!filtering);
   $('homeMore').classList.toggle('hidden', !!filtering);
   document.body.classList.toggle('home-filtering', !!filtering);
@@ -174,16 +224,17 @@ function render() {
     if (showFresh) $('fresh').innerHTML = fresh.sort(SORTS.new).slice(0, 10).map(cardHTML).join('');
   }
 
-  const list = games.filter((g) => (!state.cat || g.genre === state.cat) && matches(g, state.q)).sort(SORTS[state.sort]);
+  const list = games.filter(visibleGame).sort(SORTS[state.sort]);
   $('randomGame').disabled = !list.length;
-  $('allTitle').textContent = state.q ? `Поиск: «${state.q}»` : state.cat || 'Каталог игр';
+  $('allTitle').textContent = onlySaved ? 'Избранное' : state.q ? `Поиск: «${state.q}»` : state.cat || 'Все игры';
   document.title = state.q ? `«${state.q}» — Gamely` : state.cat ? `${state.cat} — играть онлайн бесплатно | Gamely` : 'Gamely — бесплатные игры онлайн';
   const homeAdEligible = !filtering && list.length > CARDS_BEFORE_AD;
   const split = homeAdEligible ? CARDS_BEFORE_AD : list.length;
-  $('gridStart').innerHTML = list.length ? list.slice(0, split).map(cardHTML).join('')
+  $('gridStart').innerHTML = list.length ? list.slice(0, split).map(tile).join('')
+    : onlySaved ? '<div class="empty">Здесь пока нет подходящих игр. Нажмите на сердечко в каталоге, чтобы добавить игру.</div>'
     : `<div class="empty"><p>По запросу «${esc(state.q)}» игр нет${state.cat ? ` в категории «${esc(state.cat)}»` : ''}. Проверьте написание или выберите игру из всего каталога.</p>
        <a class="btn" href="index.html">Показать все игры</a></div>`;
-  $('gridEnd').innerHTML = list.slice(split).map((game, i) => cardHTML(game, split + i)).join('');
+  $('gridEnd').innerHTML = list.slice(split).map((game, i) => tile(game, split + i)).join('');
   updateHomeAd(homeAdEligible);
 }
 
@@ -208,19 +259,19 @@ function renderPicks() {
 
 // ---------- карусель: слайды из админки (раздел «Карусель»), а пока их нет — отмеченные и популярные игры ----------
 const HERO_SIZE = 5;
-const HERO_MS = 7000;
+const HERO_MS = 10000;
 let hero = { slides: [], i: 0, timer: null, paused: false, built: false };
 const heroConfig = fetch('/api/hero').then((r) => (r.ok ? r.json() : { slides: [] })).then((d) => d.slides || []).catch(() => []);
 
 function gameSlide(g, i, n) {
   const url = Igr.gameUrl(g);
-  return `<article class="hero-slide" aria-roledescription="слайд" aria-label="${i + 1} из ${n}">
+  return `<article class="hero-slide pg-game" aria-roledescription="слайд" aria-label="${i + 1} из ${n}">
       <div class="hero-bg"><img src="${esc(g.cover_url)}" alt="" onerror="this.remove()"></div>
       <div class="hero-text">
-        <div class="hero-kicker"><span>${esc(g.genre)}</span><span class="age">${esc(g.age || '0+')}</span>${rating(g) !== null ? `<span>Нравится ${rating(g)} %</span>` : ''}</div>
-        <h2 class="hero-title">${esc(g.title)}</h2>
-        ${g.description ? `<p class="hero-desc">${esc(g.description)}</p>` : ''}
-        <a class="btn play-btn md" href="${Igr.withParam(url, 'play=1')}">Играть</a>
+        <div class="hero-kicker"><span>★　ВЫБОР РЕДАКЦИИ</span><span class="age">${esc(g.age || '0+')}</span>${rating(g) !== null ? `<span>Нравится ${rating(g)} %</span>` : ''}</div>
+        <h2 class="hero-title ${g.title.length>16?'long':''}">${esc(g.title)}</h2>
+        <p class="hero-desc">${esc(g.short_description || g.description || g.genre)}</p>
+        <a class="btn play-btn md" href="${Igr.withParam(url, 'play=1')}">▶　Играть</a> ${likeButton(g)}
       </div>
       <a class="hero-cover" href="${url}" tabindex="-1" aria-hidden="true"><img src="${esc(g.cover_url)}" alt=""></a>
     </article>`;
@@ -250,7 +301,7 @@ async function renderHero() {
   hero.slides = config.length
     ? config.map((s) => (s.kind === 'game' ? byId.get(s.game_id) && { game: byId.get(s.game_id) } : { custom: s })).filter((s) => s && (s.custom || s.game.cover_url))
     // Слайдов в админке нет: сначала отмеченные для подборки, потом самые популярные.
-    : games.filter((g) => g.cover_url).sort((a, b) => (b.featured || 0) - (a.featured || 0) || SORTS.popular(a, b)).slice(0, HERO_SIZE).map((g) => ({ game: g }));
+    : games.filter((g) => g.cover_url).sort((a, b) => Number(b.slug==='raccoon-wild')-Number(a.slug==='raccoon-wild') || (b.featured || 0) - (a.featured || 0) || SORTS.popular(a, b)).slice(0, HERO_SIZE).map((g) => ({ game: g }));
   if ((!config.length && games.length < 4) || !hero.slides.length) return;
   const n = hero.slides.length;
   $('heroSlides').innerHTML = hero.slides.map((s, i) => (s.game ? gameSlide(s.game, i, n) : customSlide(s.custom, i, n))).join('');
@@ -373,7 +424,7 @@ $('chips').onclick = (e) => {
 };
 $('sort').onchange = () => setState({ sort: $('sort').value });
 $('randomGame').onclick = () => {
-  const list = games.filter((g) => (!state.cat || g.genre === state.cat) && matches(g, state.q));
+  const list = games.filter(visibleGame);
   if (list.length) location.href = Igr.withParam(Igr.gameUrl(list[Math.floor(Math.random() * list.length)]), 'play=1');
 };
 window.addEventListener('popstate', () => {
@@ -386,7 +437,43 @@ window.addEventListener('popstate', () => {
 initHeader({ onSearch: (q) => setState({ q }) });
 
 loadCatalog().then(async ({ live, games: list }) => {
-  games = list;
+  // Обложки витрины. Сохраняем приоритет новых загрузок авторов.
+  const artwork = new Map([
+    ['99c0c0fa6bbe4589', '/covers/neon-core-swarm.jpg'],
+    ['438f46a4ea43848b', '/covers/generator-nomerov-rb.jpg'],
+  ]);
+  const updatedArt = new Map([
+    ['0e6933ecee029150', '/covers/snake.jpg'],
+    ['111127d18368b788', '/covers/fifteen.jpg'],
+    ['1ba442f13ce88f53', '/covers/breakout.jpg'],
+    ['2e116eca9a740a72', '/covers/clicker.jpg'],
+    ['3c852adb8e21d886', '/covers/perekup.jpg'],
+    ['465a35d9aae15df1', '/covers/ballsort.jpg'],
+    ['608a79f74c5eb039', '/covers/flappy.jpg'],
+    ['750450f07bf26050', '/covers/busy.jpg'],
+    ['8025d25c21a9cb05', '/covers/2048.jpg'],
+    ['823fc2845064c19d', '/covers/blockpuzzle.jpg'],
+    ['87224a04a501baac', '/covers/starpatrol.jpg'],
+    ['88b463ced6305e47', '/covers/sova.jpg'],
+    ['b8290135eecbd514', '/covers/tictactoe.jpg'],
+    ['b9bbb3bdff2c6672', '/covers/schet.jpg'],
+    ['cc8bb241c4ce4add', '/covers/airhockey.jpg'],
+    ['cfde64a703059b2d', '/covers/minesweeper.jpg'],
+    ['d17762deb093c9fd', '/covers/collage.jpg'],
+    ['d48506508a241803', '/covers/murmerzh.jpg'],
+    ['d8b898ddbab4f42b', '/covers/sudoku.jpg'],
+    ['dbcc831b707c507d', '/covers/slovo.jpg'],
+    ['df42950f75e722ed', '/covers/ogonek.jpg'],
+    ['e636ae26b2aaa281', '/covers/memory.jpg'],
+    ['e7a7308fc43a5945', '/covers/match3.jpg'],
+    ['f97afcd4ecd7317b', '/covers/checkers.jpg'],
+    ['f9a3c75d311a9d79', '/covers/klondike.jpg'],
+  ]);
+  games = list.map(g => {
+    if (!live) return g;
+    if (updatedArt.has(g.id) && g.cover === 'cover.jpg') return { ...g, cover_url: updatedArt.get(g.id) };
+    return !g.cover_url && artwork.has(g.id) ? { ...g, cover_url: artwork.get(g.id) } : g;
+  });
   if (!live) $('staticNote').classList.remove('hidden');
   renderPicks();
   render();
@@ -394,7 +481,7 @@ loadCatalog().then(async ({ live, games: list }) => {
   Igr.me().then((user) => {
     if (user) IgrAds.setNoAds(user.noAdsUntil);
     homeAdReady = true;
-    updateHomeAd(!state.q && !state.cat && games.length > CARDS_BEFORE_AD);
+    updateHomeAd(!onlySaved && !state.q && !state.cat && games.length > CARDS_BEFORE_AD);
   });
   loadTournament();
   loadInvitePromo();
