@@ -40,15 +40,23 @@ for dir in public server; do
   cp -a "$dir/." "$stage/$dir/"
 done
 cp -p Dockerfile package.json "$stage/"
+# Эти два файла уже сравнивались по действующим страницам, поэтому берём
+# их точные исходники из образа, который обслуживает сайт.
+docker compose cp app:/app/public/index.html "$stage/public/index.html"
+docker compose cp app:/app/public/games/ballsort/index.html "$stage/public/games/ballsort/index.html"
 git -C "$stage" add public server Dockerfile package.json
 git -C "$stage" -c user.name='PlayGamely Deploy' -c user.email=deploy@playgamely.ru \
   commit --allow-empty -m "Снимок кода VPS перед выкладкой"
 snapshot=$(git -C "$stage" rev-parse HEAD)
-if ! git diff --binary "$base" "$release" -- public server ':!public/games/catalog.json' | git -C "$stage" apply --3way; then
+if ! git diff --binary "$base" "$release" -- public server   ':!public/games/catalog.json' ':!public/index.html' ':!public/account.html' ':!public/admin.html'   ':!public/cabinet.html' ':!public/developers.html' ':!public/games/ballsort/index.html' ':!server/app.js'  | git -C "$stage" apply --3way; then
   printf '%s\n' 'Релиз расходится с кодом VPS. Контейнеры и рабочие файлы не менялись.'
   git -C "$stage" diff --name-only --diff-filter=U
   exit 2
 fi
+git show "$release:scripts/port-design.py" > "$stage/.port-design.py"
+python3 "$stage/.port-design.py" "$stage" "$release"
+rm -f "$stage/.port-design.py"
+git -C "$stage" add public server
 # Обновляем описания одной игры в локальном каталоге. Игры, добавленные на VPS, остаются.
 python3 - "$stage" <<'PY_CATALOG'
 import json, pathlib, sys
@@ -104,7 +112,7 @@ curl --retry 10 --retry-delay 2 --retry-all-errors --max-time 8 -fsS https://pla
 curl -fsS --max-time 15 https://playgamely.ru/ > "$backup/check-home.html"
 grep -q 'festive.css' "$backup/check-home.html"
 curl -fsS --max-time 15 https://playgamely.ru/portal-design.css > "$backup/check-portal.css"
-cmp "$backup/check-portal.css" "$stage/public/portal-design.css" 
+cmp "$backup/check-portal.css" "$stage/public/portal-design.css"
 curl -fsS --max-time 15 "https://playgamely.ru/play/3c852adb8e21d886/js/game.js?release=${release:0:12}" > "$backup/check-perekup.js"
 cmp "$backup/check-perekup.js" "$stage/public/releases/perekup/js/game.js"
 curl -fsS --max-time 15 "https://playgamely.ru/play/465a35d9aae15df1/?release=${release:0:12}" > "$backup/check-ballsort.html"
