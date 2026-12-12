@@ -5,6 +5,12 @@ umask 077
 cd /opt/igrodrom
 base=9c70b34b7002eeafee0a177d12846700895145ed
 release=${1:?Укажите хеш коммита релиза}
+reuse_backup=${2:-}
+if [[ -n "$reuse_backup" ]]; then
+  [[ "$reuse_backup" =~ ^/var/backups/igrodrom/design-[0-9]{8}-[0-9]{6}$ ]]
+  [[ -s "$reuse_backup/igrodrom.db" && -s "$reuse_backup/data.tgz" ]]
+  gzip -t "$reuse_backup/data.tgz"
+fi
 [[ "$release" =~ ^[a-f0-9]{40}$ ]] || exit 2
 live_head=$(git rev-parse HEAD)
 git fetch https://github.com/TopSteam53/igrodrom.git refs/heads/release/playgamely-design-games
@@ -107,8 +113,10 @@ mkdir -p "$backup"
 # Архив пишется на VPS вместе с базой. Оставляем запас для WAL и новых запросов.
 data_kib=$(docker compose exec -T app du -sk /data | awk '{print $1}')
 free_kib=$(df -Pk "$backup" | awk 'END {print $4}')
-if (( free_kib < data_kib + 1048576 )); then
-  printf '%s\n' 'Недостаточно места для резервной копии и запаса в 1 ГБ. Рабочий контейнер продолжает работать.'
+required_kib=$((data_kib * 2 + 1048576))
+if [[ -n "$reuse_backup" ]]; then required_kib=524288; fi
+if (( free_kib < required_kib )); then
+  printf '%s\n' 'Недостаточно места для резервной копии и запаса для приложения. Рабочий контейнер продолжает работать.'
   exit 2
 fi
 cp -p .env "$backup/.env"
@@ -128,7 +136,11 @@ docker compose exec -T app node -e '
   db.close();
 '
 docker compose cp app:/tmp/playgamely-design-backup.db "$backup/igrodrom.db"
-docker compose exec -T app tar -czf - --exclude=igrodrom.db --exclude=igrodrom.db-shm --exclude=igrodrom.db-wal -C /data . > "$backup/data.tgz"
+if [[ -n "$reuse_backup" ]]; then
+  ln "$reuse_backup/data.tgz" "$backup/data.tgz"
+else
+  docker compose exec -T app tar -czf - --exclude=igrodrom.db --exclude=igrodrom.db-shm --exclude=igrodrom.db-wal -C /data . > "$backup/data.tgz"
+fi
 [[ -s "$backup/igrodrom.db" && -s "$backup/data.tgz" ]]
 [[ "$(git rev-parse HEAD)" == "$live_head" ]]
 rollback=true
