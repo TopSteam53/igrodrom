@@ -26,6 +26,7 @@ cleanup() {
     done < "$backup/paths"
   fi
   if "$rollback"; then
+    docker compose logs --tail=30 app > "$backup/failed-app.log" 2>&1 || true
     printf '%s\n' 'Проверка после запуска не прошла. Возвращаю прежний образ.'
     docker compose -f docker-compose.yml -f "$backup/rollback.yml" up -d --no-deps --no-build --force-recreate app || true
   fi
@@ -83,7 +84,23 @@ play_hash=$(docker compose exec -T app sha256sum /data/games/3c852adb8e21d886/js
 }
 new_image="playgamely-design:${release:0:12}"
 old_image="playgamely-rollback:${live_head:0:12}-$(date +%s)"
+# Снимок собирается с umask 077. Файлы образа должны читаться пользователем node.
+chmod -R a+rX "$stage/public" "$stage/server"
+chmod a+r "$stage/Dockerfile" "$stage/package.json"
 docker build -t "$new_image" "$stage"
+docker run --rm --network none --entrypoint sh "$new_image" -ec '
+  node server/index.js & server_pid=$!
+  trap "kill $server_pid 2>/dev/null || true" EXIT
+  for attempt in $(seq 1 30); do
+    kill -0 "$server_pid"
+    if wget -qO /tmp/health.json http://127.0.0.1:3000/healthz; then
+      grep -q "\"ok\":true" /tmp/health.json
+      exit 0
+    fi
+    sleep 1
+  done
+  exit 1
+'
 docker tag "$(docker inspect --format '{{.Image}}' "$container")" "$old_image"
 mkdir -p "$backup"
 cp -p .env "$backup/.env"
