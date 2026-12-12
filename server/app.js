@@ -1531,6 +1531,8 @@ export function createApp({
         return Buffer.from(buf.toString('utf8').replace('</head>', script + '\n</head>'));
       });
     }
+    const release = perekupReleaseDir(id, rest);
+    if (release) return serveFromDir(req, res, release, rest, 'public, max-age=300');
     serveGameFile(req, res, id, rest, 'public, max-age=300');
   }
 
@@ -1539,6 +1541,21 @@ export function createApp({
     if (!previewValid(id, exp, sig)) return notFound(res, 'Ссылка устарела: обновите страницу кабинета');
     if (!q.game.get(id)) return notFound(res);
     serveGameFile(req, res, id, rest, 'private, no-store');
+  }
+
+  // Обновление текущей опубликованной сборки. После следующей загрузки автора
+  // изменится версия файла game.js, и сайт будет отдавать файлы новой сборки.
+  const perekupFiles = new Set(['js/game.js', 'style.css', 'cover.jpg', 'img/crates.webp', 'img/garage.webp']);
+  function perekupReleaseDir(id, file) {
+    if (id !== '3c852adb8e21d886' || !perekupFiles.has(file)) return null;
+    const root = path.join(publicDir, 'releases', 'perekup');
+    try {
+      const current = fs.readFileSync(path.join(gameDir(id), 'js', 'game.js'));
+      if (sha256(current) === 'baf954e5ef2326425fac311de9a27bc7bd37829f70316edef80e34feefaef110' && fs.statSync(path.join(root, file)).isFile()) return root;
+    } catch {
+      // Игры без этой сборки продолжают отдаваться из каталога загрузок.
+    }
+    return null;
   }
 
   function serveGameFile(req, res, id, rest, cacheControl) {
