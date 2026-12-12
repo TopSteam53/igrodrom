@@ -66,9 +66,21 @@
   let saveTimer = 0;
   function save() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { sdk && sdk.data.set(state).catch(() => {}); }, 800);
+    if(!sdk) {
+      // Самостоятельная версия остаётся играбельной вне площадки.
+      queueMicrotask(()=>{try { localStorage.setItem('perekup.offline.v1', JSON.stringify(state)); } catch {}});
+      return;
+    }
+    saveTimer = setTimeout(flush, 350);
   }
 
+  function flush() {
+    clearTimeout(saveTimer);
+    saveTimer=0;
+    if(sdk) sdk.data.set(state).catch(()=>{});
+  }
+  window.addEventListener('pagehide',()=>{if(saveTimer)flush()});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden && saveTimer)flush()});
   // ---------- деньги ----------
   function addMoney(n) {
     state.money += n;
@@ -110,7 +122,7 @@
     lastAdTick = time;
     if (!sdk || document.hidden || pausedForAd || adPending || time - lastAdInput > AD_IDLE_MS) return;
     adPlayMs += elapsed;
-    if (adPlayMs < AD_PLAY_MS || time < nextAdAttempt || ui.spinning ||
+    if (ui.tab==='chats' || (ui.tab==='cases' && ui.drop) || adPlayMs < AD_PLAY_MS || time < nextAdAttempt || ui.spinning ||
         (ui.tab === 'market' && ui.market === 'auction')) return;
     nextAdAttempt = time + AD_RETRY_MS;
     adPending = true;
@@ -127,11 +139,13 @@
   // Потолок покупателя с учётом настроения; настроение меняют ответы и торг.
   const effMax = (c) => nice(c.max * moodK(c.mood));
   const thingOf = (l) => l.item;
-  function arrive(listing) {
+  function arrive(listing, direct = false) {
     const item = BY_ID[listing.item.id];
     const entries = Object.entries(BUYERS).filter(([, b]) => b.w && (!b.minTier || item.tier >= b.minTier)).map(([k, b]) => [k, b.w]);
     if (state.regulars.length) entries.push(['regular', REGULAR_W]);
-    const type = weighted(entries);
+    const intro = direct && !state.stats.sold && !state.introduced;
+    if (intro) state.introduced = true;
+    const type = intro ? 'chatty' : weighted(entries);
     const b = BUYERS[type];
     let who;
     if (type === 'regular') who = pick(state.regulars);
@@ -146,7 +160,12 @@
     const t = T.types[type];
     const v = vars(chat, listing);
     chat.msgs.push({ who: 'them', text: say(pick(t.hello), v) });
-    if (type === 'troll') {
+    if (intro) {
+      chat.mood = 75;
+      chat.max = nice(market * 1.14);
+      chat.offer = nice(market * .95);
+      chat.msgs = [{who:'them',text:'Привет! Мне как раз нужна такая вещь. Заберу сегодня за ' + money(chat.offer) + '. Договорились?'}];
+    } else if (type === 'troll') {
       chat.offer = nice(market * rnd(0.05, 0.2));
       chat.msgs.push({ who: 'them', text: say(pick(t.offer), { ...v, offer: chat.offer }) });
       chat.phase = 'troll';
@@ -162,7 +181,7 @@
     state.chats.unshift(chat);
     state.chats = state.chats.slice(0, 40);
     const open = () => { ui.tab = 'chats'; markNav('chats'); ui.chat = chat.id; renderChat(); };
-    if (!(ui.tab === 'chats' && ui.chat === chat.id)) toast(`${chat.name} пишет по объявлению «${item.title}»`, open);
+    if (!direct && !(ui.tab === 'chats' && ui.chat === chat.id)) toast(`${chat.name} пишет по объявлению «${item.title}»`, open);
     else chat.unread = false;
     updateDot();
     save();
@@ -191,6 +210,7 @@
     if (rank() > r0) toast(`Уровень продавца ${rank()}: +1 % к предложениям${Object.entries(MARKET_RANK).some(([, r]) => r === rank()) ? ', на рынке открыт новый раздел' : ''}`, () => go('seller'));
     if (chat) {
       chat.state = 'done';
+      chat.receipt = {price, paid:listing.item.paid, title: BY_ID[listing.item.id].title};
       chat.msgs.push({ who: 'sys', text: `Продано за ${money(price)}` });
       // Хорошо договорились — человек вернётся: постоянный клиент платит больше и не задаёт лишних вопросов.
       if (chat.mood >= 65 && ['chatty', 'thrifty', 'hurry', 'collector'].includes(chat.type) && !state.regulars.some((x) => x.name === chat.name)) {
@@ -330,7 +350,7 @@
   function typing(chat, then) {
     chat.typing = true;
     rerenderChat(chat);
-    setTimeout(() => { chat.typing = false; chat.waiting = false; then(); chat.at = now(); save(); rerenderChat(chat); updateDot(); }, rnd(900, 1700));
+    setTimeout(() => { chat.typing = false; chat.waiting = false; then(); chat.at = now(); save(); rerenderChat(chat); updateDot(); }, rnd(480, 850));
   }
   function afterChat(chat) { chat.at = now(); save(); rerenderChat(chat); updateDot(); }
 
@@ -443,82 +463,135 @@
 
   // Вещь для ленты барабана: редкие попадаются чаще, чем выпадают на деле (корень из шанса), но не через одну.
   const teaser = (k) => weighted(k.pool.map(([i, p]) => [i, Math.sqrt(p)]));
-  const pct = (p) => String(p >= 10 ? Math.round(p) : Math.round(p * 10) / 10).replace('.', ',');
+  
 
   // Кейсы
+  // Короткий путь к первой сделке. Прогресс берём из уже существующих счётчиков.
+  const signed = n => (n >= 0 ? '+' : '−') + money(Math.abs(n));
+  const sprite = n => `--cx:${n%3*50}%;--cy:${Math.floor(n/3)*100/3}%`;
+  function target() {
+    const n = state.stats.sold;
+    const steps = [[1,'Первая сделка','Продайте вещь покупателю','+' + money(achReward(state.stats.best))],
+      [5,'Своя клиентура','Откроются заказы на рынке','Ур. 2'],
+      [15,'Аукционный дом','Откроются торги на рынке','Ур. 3'],
+      [40,'Знаток рынка','Больше платят за ваши вещи','Ур. 4'],
+      [100,'Профи','Больше платят за ваши вещи','Ур. 5'],
+      [250,'Магнат','Высший уровень продавца','Ур. 6']];
+    const step = steps.find(s=>n<s[0]);
+    const [max,title,hint,badge] = step || [ITEMS.length,'Полная коллекция','Найдите все предметы','Альбом'];
+    const count = step ? n : Object.keys(state.found).length;
+    return `<button class="mission" data-to="${step?'seller':'album'}"><span class="med"><svg><use href="#i-cup"/></svg></span><span class="plan"><b>${title} <em>${count} / ${max}</em></b><small>${hint}</small><i><u style="width:${100*count/max}%"></u></i></span><strong>${badge}</strong></button>`;
+  }
   function renderCases() {
-    setTitle('Кейсы');
+    setTitle('Перекуп');
+    view.onclick = null;
     if (ui.drop) return renderDrop();
-    const k = CASES.find((c) => c.id === state.kase) || CASES[0];
-    const sample = Array.from({ length: 3 }, () => teaser(k));
-    // Кейсы намного дороже денег на руках не показываем все сразу: видно ближайшие два, остальные — по мере роста.
-    const shown = CASES.filter((c, i) => i < 3 || CASES[i - 2].price <= Math.max(state.money, state.stats.best));
-    view.innerHTML = `<div class="cases">
-      <div class="reel-wrap"><div class="reel" id="reel">${sample.map((i) => `<div class="it${i.full ? ' full' : ''}"><img src="img/${i.id}.webp" alt=""></div>`).join('')}</div><div class="reel-line"></div></div>
-      <div class="cases-side"><div class="case-list">${shown.map((c) => `<button class="case${c.id === k.id ? ' sel' : ''}${c.price > state.money ? ' far' : ''}" type="button" data-case="${c.id}"><b>${money(c.price)}</b>${c.title}</button>`).join('')}
-        ${shown.length < CASES.length ? `<div class="case more">ещё ${CASES.length - shown.length} ${forms(CASES.length - shown.length, ['кейс', 'кейса', 'кейсов'])} впереди</div>` : ''}</div>
-      <div class="odds">${Object.entries(k.odds).filter(([, p]) => p >= 0.05).map(([t, p]) => `<span class="tag t${t}">${TIER_NAMES[t]} ${pct(p)} %</span>`).join('')}</div>
-      <div class="case-actions"><button class="btn deal" id="open" type="button" ${state.money < k.price ? 'disabled' : ''}>Открыть за ${money(k.price)}</button>
-      ${state.money < k.price ? `<p class="hint">Не хватает ${money(k.price - state.money)}. Продайте вещи, загляните на рынок или подработайте.</p>
-        <button class="btn ghost" id="toWork" type="button">Подработать</button>` : ''}</div></div></div>`;
-    view.querySelector('.case-list').onclick = (e) => {
-      const b = e.target.closest('[data-case]');
-      if (!b || ui.spinning) return;
-      state.kase = b.dataset.case; save(); renderCases();
+    const k = CASES.find(c=>c.id===state.kase) || CASES[0];
+    const shown = CASES.filter((c,i)=>i<3 || CASES[i-2].price<=Math.max(state.money,state.stats.best) || c===k);
+    const n = CASES.indexOf(k);
+    const can = state.money>=k.price;
+    const sample = [...k.pool].sort((a,b)=>a[0].price-b[0].price);
+    const examples = [0,.28,.52,.78,1].map(f=>sample[Math.round(f*(sample.length-1))][0]);
+    const unread = state.chats.filter(c=>c.state==='open' && c.unread);
+    view.innerHTML = `<div class="desk">
+      <div class="scene"><div class="heroArt ${n?'alt':''}" style="${sprite(n)}"></div>
+        <span class="level">Ур. ${rank()} · ${['Новичок','Продавец','Торговец','Знаток','Профи','Магнат'][rank()-1]}</span>
+        <button class="collection" data-to="album"><svg><use href="#i-album"/></svg>${Object.keys(state.found).length} / ${ITEMS.length}</button>
+        <div class="reel-wrap"><div class="reel" id="reel"></div><div class="reel-line"></div></div>
+        <div class="caption"><small>КЕЙС ${String(n+1).padStart(2,'0')}</small><h2>${k.title}</h2></div>
+      </div>
+      <div class="controls">
+        ${unread.length ? `<button class="incoming" data-to="chats">${esc(unread[0].name)} ждёт ответа　→</button>` : target()}
+        <button class="btn deal launch" id="open" ${can?'':'disabled'}>Открыть за ${money(k.price)} <span>→</span></button>
+        ${can?'':`<button class="btn ghost" id="toWork">Не хватает ${money(k.price)} · Подработать</button>`}
+        <div class="lineTitle">Выберите кейс <span>${shown.length} из ${CASES.length}</span></div>
+        <div class="crates">${shown.map(c=>`<button class="crate ${c===k?'active':''}" data-case="${c.id}"><i class="cratePic" style="${sprite(CASES.indexOf(c))}"></i><span>${c.title}</span><b class="${c.price>state.money?'dim':''}">${money(c.price)}</b></button>`).join('')}</div>
+        <details class="oddsBox"><summary>Что внутри <span>Шансы и вещи</span></summary>
+        <div class="odds">${Object.entries(k.odds).filter(([,p])=>p>0).map(([t,p])=>`<span class="tag t${t}">${TIER_NAMES[t]} ${String(+p.toFixed(3)).replace('.',',')} %</span>`).join('')}</div>
+        <div class="samples">${examples.map(item=>`<div><img src="img/${item.id}.webp" alt="">${item.title}</div>`).join('')}</div>
+        <small>Базовые шансы. При первом открытии каждого кейса действует подбор более дорогой вещи.</small></details>
+      </div></div>`;
+    const rail=view.querySelector('.crates');
+    rail.scrollLeft=Math.max(0,rail.querySelector('.active').offsetLeft-rail.clientWidth/3);
+    rail.onclick=e=>{
+      const b=e.target.closest('[data-case]');
+      if(!b||ui.spinning)return;
+      state.kase=b.dataset.case;save();renderCases();
     };
-    $('open').onclick = () => openCase(k);
-    if ($('toWork')) $('toWork').onclick = () => go('market', 'work');
+    $('open').onclick=()=>openCase(k);
+    if($('toWork'))$('toWork').onclick=()=>go('market','work');
   }
   function openCase(k) {
-    if (ui.spinning || state.money < k.price) return;
-    ui.spinning = true;
+    if(ui.spinning || ui.drop || state.money<k.price)return;
+    ui.spinning=true;
     addMoney(-k.price);
-    state.stats.opened += 1;
+    state.stats.opened++;
     quest('open');
-    let won = rollItem(k);
+    let won=rollItem(k);
     state.first ||= {};
-    if (!state.first[k.id]) {
-      for (let i = 0; i < 60 && won.value < k.price * 1.15; i++) { state.seq--; won = rollItem(k); }
-      state.first[k.id] = true;
+    if(!state.first[k.id]){
+      for(let i=0;i<60 && won.value<k.price*1.15;i++){state.seq--;won=rollItem(k)}
+      state.first[k.id]=true;
     }
-    const strip = Array.from({ length: 34 }, () => teaser(k));
-    const WIN = 30;
-    strip[WIN] = BY_ID[won.id];
-    const reel = $('reel');
-    reel.innerHTML = strip.map((i) => `<div class="it${i.full ? ' full' : ''}"><img src="img/${i.id}.webp" alt=""></div>`).join('');
-    const pitch = 130, first = 6;
-    const wrapH = reel.parentElement.clientHeight;
-    const y = wrapH / 2 - (first + WIN * pitch + 62) + rnd(-36, 36);
-    reel.style.transition = 'none';
-    reel.style.transform = 'translateY(0)';
-    void reel.offsetWidth;
-    reel.style.transition = 'transform 3.4s cubic-bezier(.12,.62,.08,1)';
-    reel.style.transform = `translateY(${y}px)`;
-    for (const b of view.querySelectorAll('button')) b.disabled = true;
-    setTimeout(() => {
-      ui.spinning = false;
-      ui.drop = won;
-      if (!state.found[won.id]) { ui.drop.isNew = true; }
-      discover(won.id);
-      progress();
-      save();
-      if (ui.tab === 'cases') renderDrop();
-    }, 3600);
+    won.paid=k.price;
+    won.isNew=!state.found[won.id];
+    state.pendingDrop=won;
+    discover(won.id);
+    save();
+    const reel=$('reel');
+    view.scrollTop=0;
+    view.querySelector('.scene').classList.add('spin');
+    const strip=Array.from({length:15},()=>teaser(k));
+    strip[12]=BY_ID[won.id];
+    reel.innerHTML=strip.map(i=>`<div class="it"><img src="img/${i.id}.webp" alt=""></div>`).join('');
+    const y=reel.parentElement.clientHeight/2-(6+12*130+62);
+    const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?80:1350;
+    reel.animate([{transform:'translateY(0)'},{transform:`translateY(${y}px)`}],{duration,easing:'cubic-bezier(.15,.64,.19,1)',fill:'forwards'});
+    view.querySelectorAll('button').forEach(b=>b.disabled=true);
+    setTimeout(()=>{
+      ui.spinning=false;
+      ui.drop=won;
+      if(ui.tab==='cases')renderDrop();
+    },duration+120);
   }
-  function renderDrop() {
-    const d = ui.drop;
-    const it = BY_ID[d.id];
-    const quick = nice(d.value * QUICK);
-    view.innerHTML = `<div class="drop"><h2>${d.isNew ? 'Новая вещь в коллекции' : 'Выпало'}</h2>${cardHTML(d)}
-      <div class="drop-side"><div class="row2" style="margin-top:14px"><button class="btn deal" id="take" type="button">Забрать</button>
-      <button class="btn ghost" id="quick" type="button">Продать сразу<span class="sub">${money(quick)}</span></button></div>
-      <p class="hint">Цена рынка ${money(d.value)}. Выставите вещь на продажу, и покупатели предложат больше, чем при продаже сразу.</p></div></div>`;
-    const done = () => {
-      ui.drop = null; save(); renderCases();
-      // Полноэкранная реклама — изредка, в паузе между кейсами; частоту дополнительно держит площадка.
+  function renderDrop(){
+    const d=ui.drop;
+    const it=BY_ID[d.id], quick=nice(d.value*QUICK), ask=nice(d.value*1.18);
+    const space=state.listings.length<slots();
+    setTitle('Находка');
+    view.scrollTop=0;
+    view.innerHTML=`<div class="desk reveal">
+      <div class="find"><span class="tag t${it.tier}">${TIER_NAMES[it.tier]}</span>
+      ${ph(d.id)}<small>${d.isNew?'ВПЕРВЫЕ В КОЛЛЕКЦИИ':'НАХОДКА'}</small><h2>${it.title}</h2>${condTag(d)}</div>
+      <div class="controls">
+        <div class="ledger"><div>Кейс<b>${money(d.paid)}</b></div><div>Оценка<b>${money(d.value)}</b></div><div>Разница<b class="${d.value>=d.paid?'pos':'neg'}">${signed(d.value-d.paid)}</b></div></div>
+        ${d.polished!=null?`<div class="polished">${d.polished?'Отлично! Оценка выросла на '+money(d.polished):'Не попали. Цена не изменилась'}</div>`:
+        `<button id="polish" class="polish"><b>Подготовить к продаже <em>+15 %</em></b><span>Нажмите, когда метка в зелёной зоне</span><i><u></u></i></button>`}
+        ${space?`<button class="btn deal" id="direct">Выставить за ${money(ask)} <span class="sub">Сразу перейти к покупателю →</span></button>`:`<p class="hint">Все места заняты. Заберите вещь и завершите сделку в продажах.</p>`}
+        <div class="row2"><button class="btn ghost" id="take">В инвентарь<span class="sub">Своя цена</span></button>
+        <button class="btn ghost" id="quick">Сразу ${money(quick)}<span class="sub ${quick>=d.paid?'pos':'neg'}">${signed(quick-d.paid)} от кейса</span></button></div>
+      </div></div>`;
+    const finish=()=>{delete d.isNew;ui.drop=null;delete state.pendingDrop;save()};
+    if($('polish')) {
+      const meter=$('polish'),pin=meter.querySelector('u');
+      meter.onclick=()=>{
+        const box=pin.parentElement.getBoundingClientRect();
+        const pos=(pin.getBoundingClientRect().left+2-box.left)/box.width;
+        const hit=pos>=.46 && pos<=.78;
+        d.polished=hit?Math.round(d.value*.15):0;
+        d.value+=d.polished;save();renderDrop();
+      };
+    }
+    $('take').onclick=()=>{finish();state.inv.unshift(d);go('inv');ui.item=d.uid;ui.ratio=null;renderItem()};
+    $('quick').onclick=()=>{finish();addMoney(quick);renderCases();toast('Быстрая продажа · '+signed(quick-d.paid))};
+    if(space)$('direct').onclick=()=>{
+      if(ui.drop!==d||state.listings.length>=slots())return;
+      finish();
+      const l={item:d,ask,at:now(),buyerAt:now(),chat:null};
+      state.listings.push(l);
+      const c=arrive(l,true);
+      go('chats');ui.chat=c.id;renderChat();save();
     };
-    $('take').onclick = () => { delete d.isNew; state.inv.unshift(d); toast(`«${it.title}» в инвентаре`); done(); };
-    $('quick').onclick = () => { addMoney(quick); done(); };
   }
 
   // Инвентарь и продажа
@@ -694,6 +767,10 @@
       info = `<div class="chat-info"><span class="mood" style="--m:${Math.max(0, Math.min(100, c.mood))}%"><i></i></span><span>Настроение ${moodWord(c.mood)}</span>
         <span>рынок ${money(l.item.value)}</span>${est ? `<span class="est">потолок около ${money(est)}</span>` : ''}</div>`;
     }
+    if (l && l.item.paid && c.phase==='bargain' && c.offer && c.state==='open') {
+      const net=c.offer-l.item.paid;
+      info += `<div class="gain">Кейс ${money(l.item.paid)} · Предложение ${money(c.offer)} <b class="${net>=0?'pos':'neg'}">${signed(net)}</b></div>`;
+    }
     let replies = '';
     if (c.state === 'open' && !c.waiting && !c.typing && l) {
       if (c.phase === 'troll') {
@@ -720,6 +797,12 @@
     } else if (c.state !== 'open') {
       replies = `<button class="btn ghost" data-go="${c.state === 'done' ? 'cases' : 'sales'}">${c.state === 'done' ? 'К кейсам' : 'К продажам'}</button>`;
     }
+    if(c.receipt) {
+      const {price,paid,title}=c.receipt;
+      replies=`<div class="receipt"><small>СДЕЛКА ЗАКРЫТА</small><b>${esc(title)} · ${money(price)}</b>
+        ${paid?`<span>Результат по кейсу <strong class="${price>=paid?'pos':'neg'}">${signed(price-paid)}</strong></span>`:''}</div>
+        ${target()}<button class="btn deal" data-go="cases">Следующий кейс →</button>`;
+    }
     view.innerHTML = `<div class="chat"><div class="chat-head"><span class="ava" style="background:${c.color}">${c.name[0]}</span>
       <span class="who"><b>${c.name}</b><span class="${c.type === 'scammer' && skill('sense') >= 1 ? 'bad' : ''}">${labelOf(c)}</span></span>${goods}</div>${info}
       <div class="msgs">${c.msgs.map((m) => `<div class="m ${m.who}">${m.text}</div>`).join('')}${c.typing ? '<div class="typing">печатает…</div>' : ''}</div>
@@ -734,7 +817,7 @@
   }
   function rerenderChat(chat) { if (ui.tab === 'chats' && ui.chat === chat.id) renderChat(); else if (ui.tab === 'chats' && !ui.chat) renderChats(); }
 
-  // Продавец: уровень от сделок, навыки за рекламу VK, улучшения за деньги. Плашка — над объявлениями.
+  // Продавец: уровень от сделок, навыки за показы рекламы, улучшения за деньги. Плашка — над объявлениями.
   function sellerBanner() {
     const r = rank();
     const next = RANKS[r];
@@ -753,7 +836,7 @@
       `<p class="hint">Каждый уровень продавца даёт +1 % к предложениям покупателей (сейчас +${r - 1} %).${opens ? ` Откроются: ${opens} уровне.` : ''}</p>
       <h3 class="h3">Навыки</h3>
       <div class="pts"><div><b>${free}</b> ${forms(free, ['очко', 'очка', 'очков'])} навыков</div>
-        <p class="hint">Очко даёт каждый показ рекламы сети VK: за награду и между кейсами. Если сети нечего показать и вместо рекламы открылась заставка Gamely, очко не засчитывается.</p>
+        <p class="hint">Очко начисляется за подтверждённый показ рекламы: за награду и между кейсами.</p>
         <button class="btn me" id="adPt" type="button">Смотреть рекламу: +1 очко</button></div>
       <div class="ups">${Object.entries(SKILLS).map(([id, s]) => {
         const lvl = skill(id), max = s.text.length, cost = skillCost(lvl + 1);
@@ -938,7 +1021,7 @@
   };
   // Кнопки сверху (подарок, коллекция, рейтинг) и ссылки на экраны внутри вида: data-go / data-to.
   document.querySelector('.bar').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b && !ui.spinning) go(ui.tab === b.dataset.go ? ui.prev || 'cases' : b.dataset.go); });
-  view.addEventListener('click', (e) => { const b = e.target.closest('[data-to]'); if (b && !b.disabled) go(b.dataset.to); });
+  view.addEventListener('click', (e) => { const b = e.target.closest('[data-to]'); if (b && !b.disabled && !ui.spinning) go(b.dataset.to); });
 
   // Рынок (js/market.js) получает доступ к состоянию и общим помощникам.
   const G = {
@@ -963,7 +1046,7 @@
   async function start() {
     try { sdk = await window.Gamely.init(); } catch (e) { sdk = null; }
     try {
-      const saved = sdk && await sdk.data.get();
+      const saved = sdk ? await sdk.data.get() : JSON.parse(localStorage.getItem('perekup.offline.v1'));
       if (saved && saved.v === 1) {
         const f0 = fresh();
         state = { ...f0, ...saved, stats: { ...f0.stats, ...saved.stats }, daily: { ...f0.daily, ...saved.daily },
@@ -985,11 +1068,12 @@
     // Рекорд денег не меньше того, что на руках (в старых сохранениях стартовая тысяча в него не попадала).
     state.stats.best = Math.max(state.stats.best || 0, state.money);
     $('money').textContent = money(state.money);
+    if(state.pendingDrop && BY_ID[state.pendingDrop.id]) ui.drop=state.pendingDrop;
     market.start();
     updateDot();
     go('cases');
     progress();
-    if (giftState().ready) toast('Подарок дня ждёт: кнопка с подарком сверху', () => go('gift'));
+
     if (sdk) {
       const onAdInput = (event) => {
         if (!event.isTrusted || pausedForAd) return;
