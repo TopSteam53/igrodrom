@@ -61,16 +61,76 @@ button{font:inherit;cursor:pointer;border:0;color:#fff;-webkit-tap-highlight-col
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:25}
 #gen{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#8fd8e0;font-weight:700}
+body{background:#0b1c42;font-family:system-ui,sans-serif}
+#sky,#flakes{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#flakes i{position:absolute;background:white;border-radius:100%;animation:fall linear infinite}
+@keyframes fall{from{transform:translate(0,-10px)}to{transform:translate(44px,105vh)}}
+@media(prefers-reduced-motion:reduce){#flakes{display:none}*{animation-duration:.01ms!important}}
+#bar,#top{position:relative}
+#top{max-width:1020px;padding:0 18px;gap:12px}
+#lvl{gap:10px;align-items:center;font-weight:850;font-size:clamp(16px,3vw,23px)}
+#lvl:before{content:'❄';font-size:1.55em;color:#9af7ff;text-shadow:0 0 14px #51dfff}
+#lvl b{font-size:1em;background:none;color:white;-webkit-text-fill-color:white}
+#lvl small{color:#8febe9;font-size:10px;display:block;margin-bottom:6px;letter-spacing:.17em}
+.chip,#muteBtn,.btn,.card{background:linear-gradient(#203d70ee,#122854f5);box-shadow:inset 0 0 0 1px #acd8ff45,0 4px 10px #020f2f47;color:white}
+.btn{border-radius:17px}
+#tubeBtn,#nextBtn{background:linear-gradient(#ffe69a,#ffb643);box-shadow:inset 0 1px #fffcc8,0 4px 0 #af5b20,0 6px 20px #21122e64;color:#472000}
+#tubeCost{font-size:.76em;background:#7d3b0d20;padding:4px 6px;border-radius:7px}
+#par{color:#ffdc79}
+#goal{position:absolute;top:var(--h);height:var(--g);left:0;right:0;display:flex;justify-content:center;align-items:center;gap:10px;font-weight:650;font-size:clamp(12px,2.7vw,15px);color:#e2f5ff;text-shadow:0 1px 5px #071437}
+#count{color:#86fff1}
+#board{margin-top:var(--g);background:radial-gradient(ellipse,#09194070 18%,transparent 73%)}
+.tube{background:linear-gradient(90deg,#c1edff60,#122653a8 18%,#091940be 70%,#70adff50 96%);border-color:#b4edffab;box-shadow:inset 0 -7px 12px #a0e9ff39,0 10px 24px #020d2c75}
+.tube:before{background:linear-gradient(#fff,#8dd5ff);opacity:1;box-shadow:0 2px 6px #05194588}
+.tube.target{border-color:#84ffd9;box-shadow:inset 0 -8px 26px #51ffbf50,0 0 12px #56fedf69}
+.tube.frozen{z-index:4;border-style:solid;border-color:#95faff;background:repeating-linear-gradient(130deg,#d9ffff9e 0 5%,#8fe9ff9e 6% 17%,#499fedab 18% 25%);backdrop-filter:blur(3px)}
+.tube.frozen:after{content:attr(data-lock);display:grid;place-items:center;top:36%;left:-4%;width:108%;height:25%;background:#0a3775;border:2px solid #affaff;font-size:calc(var(--d)*.44);font-weight:900;color:#fff}
+.ball.mask svg{visibility:hidden}
+.ball.mask:after{content:'?';position:absolute;inset:3%;display:grid;place-items:center;font-size:calc(var(--d)*.58);font-weight:900;color:#edfaff;background:radial-gradient(circle at 30% 20%,#accbfc,#465988 53%,#122549);box-shadow:inset 0 0 0 2px #cceeff88;border-radius:100%}
+.cork{background:linear-gradient(#fff49e,#ffb121 80%,#ae570d)}
+#hint{width:fit-content;max-width:95%;margin:auto;background:#0b1e44e8;border-radius:14px;padding:6px 13px;color:white;font-size:clamp(11px,2.8vw,14px)}
+#toast{width:max-content}
+#ovT{background:none;color:#fff;-webkit-text-fill-color:white}
+#ovS{white-space:pre-line;line-height:1.6}
+#nextBtn{padding:0 14px;font-size:16px}
+#bar{padding:0 6px 6px}
+@media(max-width:580px){#undoBtn span,#restartBtn span{display:none}#undoBtn,#restartBtn{padding:0;width:calc(var(--b)*.74);justify-content:center}#top{gap:6px;padding:0 9px}#lvl{gap:5px}#lvl small{font-size:8px}.chip{padding:0 8px;font-size:14px;gap:3px}#tubeBtn{padding:0 9px;font-size:13px;gap:4px}#sky{left:-10%;right:-10%}}
+@media(max-height:460px){#lvl small{display:none}#hint{padding:2px 8px;font-size:11px}#goal{font-size:12px}.card{padding:12px}#ovBalls{margin-top:6px}#ovS{margin:6px}}
+@media(max-width:360px){#tubeBtn svg,.chip svg,#lvl:before{display:none}#tubeBtn{font-size:12px}.chip{font-size:12px}}
 </style>
 </head>
-<body>
+<body><div id="sky" aria-hidden="true">
+<svg width="100%" height="100%" viewBox="0 0 1440 900" preserveAspectRatio="none">
+<defs>
+ <linearGradient id="night" x2="0" y2="1"><stop stop-color="#081433"/><stop offset=".46" stop-color="#142d60"/><stop offset=".8" stop-color="#6766ac"/><stop offset="1" stop-color="#fba69c"/></linearGradient>
+ <linearGradient id="glow" x2="0" y2="1"><stop stop-color="#0affd0" stop-opacity="0"/><stop offset=".85" stop-color="#18e6c6" stop-opacity=".42"/><stop offset="1" stop-color="#5ca5ff" stop-opacity=".05"/></linearGradient>
+ <linearGradient id="snow" x2="0" y2="1"><stop stop-color="#93b9ec"/><stop offset=".3" stop-color="#4f79bc"/><stop offset="1" stop-color="#142955"/></linearGradient>
+ <filter id="blur"><feGaussianBlur stdDeviation="17"/></filter>
+ <g id="fir"><path fill="#0b2148" d="M0 0L-21 62L-12 57L-32 99L-19 94L-42 139H42L20 94L32 99L12 57L21 62Z"/>
+ <path fill="#7fa7e4" d="M0 0L-21 62L-3 49L16 52ZM-12 57L-32 99L-8 84L25 88L0 68L-16 78ZM-19 94L-42 139L-5 116L34 123L6 102L-24 115Z"/></g>
+ <g id="house"><path fill="#291d43" d="M0 40V86H97V40L50 0Z"/><path fill="#48659f" d="M-14 40L46 -7H110L148 40H96L48 7L-8 50Z"/><path fill="#c5dcff" d="M-14 40L46 -7H110L145 34L100 26L49 2L-10 48Z"/><path fill="#ffb452" d="M20 50h20v23H20zm38 0h19v23H58zM42 25h11v13H42z"/><path stroke="#88453c" stroke-width="3" d="M30 50v23m37-23v23M20 61h57"/></g>
+</defs>
+<path fill="url(#night)" d="M0 0H1440V900H0Z"/>
+<g filter="url(#blur)"><path fill="url(#glow)" d="M-60 -140H1470V78C1040 0 1010 530 650 280S230 540 -60 255Z"/><path fill="none" stroke="#8475ff" stroke-width="60" opacity=".29" d="M-40 100Q400 520 980 260T1500 330"/></g>
+<g id="stars"></g>
+<path fill="#314987" d="M0 480L157 592L286 541L560 698L745 646L826 683L1166 502L1252 567L1440 428V900H0Z"/>
+<path fill="#8396d0" d="M0 480L157 592L70 558L49 571L0 523ZM1060 559L1166 502L1252 567L1165 525L1178 550L1142 535ZM1252 567L1440 428V509L1409 502L1360 561L1367 524Z"/>
+<g id="forest"></g>
+<path fill="url(#snow)" d="M0 713Q300 738 627 827Q1100 751 1440 692V900H0Z"/>
+<use href="#house" transform="translate(113 666) scale(.93)"/><use href="#house" transform="translate(1190 650) scale(.95)"/>
+<path fill="url(#snow)" d="M0 762Q280 700 790 840Q1270 692 1440 734V900H0Z"/>
+<g id="closeTrees"></g>
+<path fill="#112855" d="M0 819Q128 790 381 865Q733 946 1200 825Q1400 780 1440 789V900H0Z"/>
+</svg></div>
+<div id="flakes" aria-hidden="true"></div>
+
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs"></defs></svg>
 <div id="top">
-  <div id="lvl"><small>Уровень</small><b id="lvlN">1</b></div>
-  <div class="chip" title="Ходы"><svg viewBox="0 0 24 24" width="1.2em" height="1.2em" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v13M7 17l-3-3M7 17l3-3M17 20V7M17 7l-3 3M17 7l3 3"/></svg><span id="moves">0</span></div>
+  <div id="lvl"><div><small>Зимний сезон</small>Уровень <b id="lvlN">1</b></div></div>
+  <div class="chip" title="Три звезды за прохождение в пределах цели без дополнительной пробирки"><svg viewBox="0 0 24 24" width="1.2em" height="1.2em" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v13M7 17l-3-3M7 17l3-3M17 20V7M17 7l-3 3M17 7l3 3"/></svg><span id="moves">0</span><span id="par" title="Цель для трёх звёзд"></span></div>
   <button id="muteBtn" aria-label="Звук" title="Звук"></button>
 </div>
-<div id="board"><div id="gen">Готовим уровень…</div><div id="hint">Нажмите на пробирку, чтобы поднять шарик, затем — на другую</div></div>
+<div id="goal"><span id="count"></span><span id="task"></span></div><div id="board"><div id="gen">Готовим уровень…</div><div id="hint">Нажмите на пробирку, чтобы поднять шарик, затем — на другую</div></div>
 <div id="bar">
   <button class="btn" id="undoBtn" title="Отменить ход (Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>Отменить</span></button>
   <button class="btn" id="restartBtn" title="Начать уровень заново (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg><span>Заново</span></button>
@@ -126,17 +186,11 @@ function ballSVG(c){
 
 // ---------- генерация уровней ----------
 function rng(seed){return function(){seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-function colorsFor(l){return Math.min(MAXC,3+Math.floor((l-1)/3))}
 function shuffle(a,r){for(var i=a.length-1;i>0;i--){var j=r()*(i+1)|0,t=a[i];a[i]=a[j];a[j]=t}return a}
-function okDeal(t){
-  for(var i=0;i<t.length;i++){var a=t[i];if(!a.length)continue;
-    var run=1;for(var k=1;k<a.length;k++){run=a[k]===a[k-1]?run+1:1;if(run>=3)return false}}
-  return true;
-}
-// Поиск решения в глубину; ходы — перенос всей верхней серии одного цвета (это несколько обычных ходов подряд).
 function solve(t,wantPath,limit){
   var start=t.map(function(a){return a.map(function(c){return String.fromCharCode(97+c)}).join('')});
-  function key(s){return s.slice().sort().join('|')}
+  function icy(s){return rule&&rule.ice>=0&&s.filter(v=>v.length===4&&new Set(v).size===1).length<rule.need}
+  function key(s){return (icy(s)?s[rule.ice]+'#':'')+s.slice().sort().join('|')}
   function solved(s){for(var i=0;i<s.length;i++){var a=s[i];if(a&&(a.length!==CAP||a.split(a[0]).length!==CAP+1))return false}return true}
   var seen=new Set([key(start)]),stack=[{s:start,p:null,m:null}],nodes=0;
   while(stack.length){
@@ -146,14 +200,14 @@ function solve(t,wantPath,limit){
       var path=[];while(nd.p){path.unshift(nd.m);nd=nd.p}return path;
     }
     if(++nodes>limit)return null;
-    var toEmpty=[],toSame=[];
+    var toEmpty=[],toSame=[],ice=icy(s)?rule.ice:-1;
     for(var i=0;i<s.length;i++){
-      var a=s[i];if(!a)continue;
+      var a=s[i];if(!a||i===ice)continue;
       var top=a[a.length-1],run=1;while(run<a.length&&a[a.length-1-run]===top)run++;
       if(run===a.length&&a.length===CAP)continue;
       var emptyTried=false;
       for(var j=0;j<s.length;j++){
-        if(j===i)continue;var b=s[j];if(b.length>=CAP)continue;
+        if(j===i||j===ice)continue;var b=s[j];if(b.length>=CAP)continue;
         if(!b.length){if(run===a.length||emptyTried)continue;emptyTried=true}
         else if(b[b.length-1]!==top)continue;
         var n=Math.min(run,CAP-b.length),ns=s.slice();
@@ -167,30 +221,171 @@ function solve(t,wantPath,limit){
   }
   return null;
 }
-// Запасной путь: перемешивание от собранного состояния обратными ходами — всегда решаемо.
-function scramble(k,r){
-  var t=[];for(var c=0;c<k;c++)t.push([c,c,c,c]);t.push([]);t.push([]);
-  for(var step=0;step<600;step++){
-    var froms=[];
-    for(var i=0;i<t.length;i++){var a=t[i];if(!a.length)continue;if(a.length===1||a[a.length-2]===a[a.length-1])froms.push(i)}
-    if(!froms.length)break;
-    var f=froms[r()*froms.length|0],tos=[];
-    for(var j=0;j<t.length;j++)if(j!==f&&t[j].length<CAP)tos.push(j);
-    if(!tos.length)continue;
-    t[tos[r()*tos.length|0]].push(t[f].pop());
-  }
-  return t;
+var deals=[[["2423","4432","0030","2011","1413","",""],-1,0,0,30],
+[["0223","3414","0144","3122","1003","",""],-1,0,1,34],
+[["2004","2230","3140","1551","4513","5423","",""],1,1,0,33],
+[["3524","2150","3214","2105","1030","3544","",""],-1,0,2,38],
+[["5504","2422","4013","4112","0315","5330","",""],0,1,2,37],
+[["5632","6121","6160","0230","3544","0325","4415","",""],0,1,1,42],
+[["6514","0625","4023","1332","4100","2135","5466","",""],3,1,0,41],
+[["3361","4250","1626","4462","0011","3540","5325","",""],-1,0,2,38],
+[["5577","6247","1266","0341","1503","7006","5343","2412","",""],4,2,2,42],
+[["1165","3020","6505","7640","2773","6254","1144","3732","",""],0,1,1,46],
+[["2212","3305","6754","0161","7206","4573","4457","0316","",""],2,1,0,47],
+[["3281","4874","8713","7046","0265","2501","3564","7301","5628","",""],-1,0,2,50],
+[["8425","7232","5431","7306","8754","2761","1508","3408","6106","",""],0,1,2,51],
+[["3347","6432","6122","2441","0736","5875","0108","8150","8576","",""],1,2,1,47],
+[["2234","3340","9705","6586","1736","2197","4840","7681","0992","8155","",""],1,2,0,60],
+[["8978","5730","4153","9724","2491","6011","3068","4096","6272","3855","",""],-1,0,2,58],
+[["7578","9417","0022","3564","2178","4893","9035","9465","1623","1068","",""],5,2,2,56],
+[["5847","3728","0691","9376","2931","3842","6690","8124","0550","7541","",""],1,2,1,56],
+[["8250","2513","6692","8145","6719","3607","7293","4437","8810","5409","",""],1,2,0,58],
+[["1386","6230","2144","8157","5587","7137","0992","2839","6650","0494","",""],-1,0,2,49],
+[["5869","3224","9941","6687","0011","8453","2557","0149","7063","3287","",""],2,2,2,46],
+[["1698","7559","6533","3248","4820","7091","0247","8966","2473","1105","",""],2,2,1,59],
+[["2191","6889","3688","5341","9737","5607","5015","0670","4224","9432","",""],3,2,0,57],
+[["8595","3301","4277","9369","6512","9282","6047","4768","1358","0014","",""],-1,0,2,52],
+[["0281","3756","6941","0099","7245","6114","8843","5023","2956","3787","",""],3,1,2,54],
+[["5802","9113","6376","6395","0748","5029","8420","6712","3149","4758","",""],2,2,1,60],
+[["8995","7267","0363","6096","3118","3820","4498","2012","4145","7755","",""],2,2,0,54],
+[["1370","2765","8944","9675","8185","0396","2203","4982","7456","3110","",""],-1,0,2,60],
+[["5501","1044","2918","9571","2230","9577","3368","8769","4368","2640","",""],0,2,2,56],
+[["4504","9724","1156","2895","3178","9290","6317","3208","7056","8346","",""],0,2,1,52],
+[["1963","7881","3240","6912","4496","2700","7450","1935","5572","3886","",""],1,2,0,47],
+[["7284","7679","0910","5950","4524","7232","0133","6689","8164","1358","",""],-1,0,2,59],
+[["7249","6941","2031","1798","3584","1236","6380","5629","7548","0075","",""],5,2,2,58],
+[["2645","5079","4408","3123","1371","1536","2969","6885","0207","9847","",""],0,2,1,59],
+[["0900","0935","3728","6634","7126","4815","7938","2461","5872","1954","",""],0,2,0,59],
+[["6318","9540","6612","5394","8352","8497","4501","9372","8607","0127","",""],-1,0,2,60],
+[["1894","5068","7304","3977","4807","6286","3911","1226","5249","0355","",""],6,2,2,59],
+[["1484","6070","2609","1418","3577","0941","3535","9663","8528","9722","",""],0,1,1,56],
+[["0236","4190","5264","5310","0851","5247","7976","9967","8833","2481","",""],0,1,0,51],
+[["6223","8958","0717","7994","9650","1863","0810","7462","2451","5334","",""],-1,0,2,52],
+[["0245","2711","9700","0248","1363","8243","9184","5573","7989","6566","",""],1,2,2,49],
+[["8070","2661","4551","4991","4283","0956","2864","3379","0351","8772","",""],6,2,1,56],
+[["6870","8835","2196","2737","5904","0307","4461","9162","5984","5132","",""],1,2,0,57],
+[["1155","9266","5820","0845","2089","1477","0336","9821","7343","7946","",""],-1,0,2,58],
+[["1457","9356","1368","5613","0779","9234","7054","2014","2820","6988","",""],5,2,2,53],
+[["7395","5612","0266","3477","5147","2293","3846","1885","8409","0910","",""],0,2,1,60],
+[["2970","4616","2597","0332","6984","1875","4203","1850","6187","5349","",""],0,2,0,58],
+[["2414","1349","0637","7325","9013","5802","8606","5775","8186","2949","",""],-1,0,2,60],
+[["6408","5994","8831","9225","0064","3257","1461","3307","2177","9568","",""],1,2,2,48],
+[["9675","1426","7231","9315","4700","8987","6322","5308","4490","1865","",""],4,2,1,58],
+[["6063","6347","2146","0299","1103","2718","4955","5582","9477","8830","",""],6,1,0,57],
+[["5323","5431","8229","1496","0427","8697","0506","5381","0487","7961","",""],-1,0,2,60],
+[["0576","0714","5329","7451","6136","2835","3949","1728","4068","2089","",""],7,1,2,60],
+[["0541","2879","8597","4128","4356","0350","4736","6611","2729","8309","",""],0,2,1,59],
+[["0968","8977","2434","9565","8176","5346","1304","3225","1289","7010","",""],3,1,0,59],
+[["7962","3524","4983","1570","2140","5166","5071","8036","4789","2839","",""],-1,0,2,55],
+[["8006","7265","7267","9044","1321","3991","5594","1332","0845","6887","",""],4,2,2,45],
+[["6973","2828","0665","9410","4793","4235","8482","1063","1095","7715","",""],0,2,1,59],
+[["5470","3312","8910","2257","2746","0958","0439","3968","6115","6748","",""],0,2,0,59],
+[["0546","8902","2134","9071","6396","0353","8857","6744","1512","9728","",""],-1,0,2,60],
+[["8496","2035","7784","8391","4091","2361","6552","7703","5648","1290","",""],0,1,2,55],
+[["5719","6163","4506","3402","0549","8095","3224","6172","8983","7187","",""],3,2,1,53],
+[["2566","0630","1729","8834","6113","8472","7425","7309","5109","8954","",""],2,2,0,52],
+[["9065","5897","2591","2771","2036","8547","9134","6021","8403","6384","",""],-1,0,2,57],
+[["4241","8105","5093","2861","5124","3893","9977","7602","6374","0856","",""],3,2,2,60],
+[["0474","1321","1684","6877","0225","4260","5631","0389","9875","9953","",""],0,2,1,58],
+[["3184","5827","5693","9782","8045","6130","2904","7093","4216","7165","",""],0,2,0,60],
+[["3482","5664","1581","2324","7959","0701","7884","2366","1590","7093","",""],-1,0,2,59],
+[["2704","8291","3938","9256","0566","4517","9035","4787","2681","0341","",""],5,2,2,60],
+[["6238","5826","0494","3386","5775","0104","9931","7841","7695","2021","",""],1,2,1,58],
+[["0682","6719","0095","8258","7744","7316","2635","5923","3804","1194","",""],2,2,0,53],
+[["6983","5016","8300","1742","7632","4148","5993","7658","2510","9472","",""],-1,0,2,51],
+[["9907","1228","3985","3677","8386","5014","1152","0240","7596","6344","",""],0,2,2,55],
+[["8099","3429","1140","5885","6641","0955","7210","4377","3836","2726","",""],0,2,1,56],
+[["2864","2334","0980","8779","1011","0965","5839","4642","5615","7273","",""],2,2,0,56],
+[["7726","5399","2016","7243","1149","0539","5647","8408","3680","5281","",""],-1,0,2,59],
+[["6899","3380","6931","5462","3188","0702","5591","0417","7527","6442","",""],7,2,2,59],
+[["9457","2810","8634","4712","8993","0715","3406","7296","0831","6255","",""],2,1,1,60],
+[["2509","1569","6418","4851","6291","3343","0703","8905","2768","4772","",""],5,2,0,59],
+[["8300","2340","6897","1671","3467","4321","2859","0291","8675","5594","",""],-1,0,2,53],
+[["2784","3933","1622","0087","6641","6194","8955","9354","2018","7075","",""],2,2,2,60],
+[["4629","8301","7436","9683","5250","2716","1947","5574","8009","8132","",""],2,2,1,60],
+[["2647","4473","9017","8992","3502","0043","1816","5936","8628","5715","",""],3,2,0,56],
+[["9715","6917","3719","2854","0280","2604","5614","0698","3323","4875","",""],-1,0,2,59],
+[["8395","2557","2027","8120","3384","4408","1316","6960","7957","9164","",""],0,2,2,57],
+[["6071","5388","1465","4567","5682","2490","2923","9330","7741","1809","",""],2,2,1,52],
+[["2584","5493","3006","5897","2619","0731","3877","0866","2511","4924","",""],2,2,0,60],
+[["3145","0823","0659","8050","9643","7867","1426","9422","7913","1758","",""],-1,0,2,58],
+[["6592","4341","8050","7286","9816","2593","7174","4733","8006","9512","",""],2,2,2,60],
+[["9692","8279","3553","0401","0811","2173","0482","3847","6694","5576","",""],2,2,1,51],
+[["9537","8749","4527","1609","1883","5142","2700","3816","6946","5302","",""],7,2,0,59],
+[["4284","1773","5510","0186","6136","5202","0439","7837","5996","4289","",""],-1,0,2,56],
+[["0155","0377","5244","6849","1678","7229","0395","3864","6813","0219","",""],2,2,2,60],
+[["4467","9076","5233","3860","8541","7710","9329","6825","4921","1805","",""],0,2,1,59],
+[["3918","6336","7587","0012","7266","1438","9248","7504","5294","0519","",""],1,2,0,57],
+[["6898","4114","0392","0025","7826","3349","5768","0415","5719","7236","",""],-1,0,2,60],
+[["6778","3259","6591","8344","4132","1037","0702","1868","2605","4959","",""],0,2,2,54],
+[["8206","7070","1836","2599","4011","9337","5248","7345","4129","6658","",""],5,2,1,53],
+[["6825","3215","9484","7960","1130","8146","2938","3770","2055","9476","",""],3,2,0,54],
+[["9628","4025","8351","6491","9824","7573","8334","0791","0607","5216","",""],-1,0,2,59],
+[["1253","1361","7799","2566","0705","2448","4173","8958","0360","8429","",""],5,2,2,59],
+[["6799","4642","3506","7794","8251","3150","2941","3180","8867","5302","",""],4,1,1,58],
+[["1059","3837","5161","3266","3228","0697","4407","9855","0742","1489","",""],3,2,0,57],
+[["6992","1998","3551","7366","7207","8413","0784","2315","0052","4486","",""],-1,0,2,58],
+[["4800","4416","8192","3097","5938","7256","5826","6133","7124","0579","",""],2,2,2,58],
+[["2300","4264","5994","8770","6518","5931","4015","6293","1873","8276","",""],7,2,1,55],
+[["6465","3625","3013","1219","6037","2889","7782","4997","0845","1054","",""],5,2,0,56],
+[["8759","1104","8773","9623","6032","5819","4479","2304","8160","5625","",""],-1,0,2,58],
+[["1650","9534","1697","3470","5668","9827","2028","7543","8114","3092","",""],2,2,2,57],
+[["3364","8732","5001","9627","0013","8599","7148","2576","4648","5291","",""],0,1,1,49],
+[["4736","5646","0871","1541","8902","2379","2532","8509","1348","0769","",""],4,2,0,58],
+[["9791","6494","3066","3585","9480","5871","2822","0632","4513","7701","",""],-1,0,2,54],
+[["6237","4320","0490","5411","9347","9269","0578","5826","3756","8811","",""],7,2,2,54],
+[["9640","4385","2755","2711","5769","8630","9408","2041","2913","6387","",""],0,2,1,49],
+[["4824","2475","3383","9012","4356","7686","8791","0519","6701","5092","",""],2,2,0,54],
+[["0897","1852","2400","7533","8514","1343","7521","0762","4896","9669","",""],-1,0,2,60],
+[["5523","4970","5048","9167","7208","3642","1637","0899","2461","3851","",""],7,2,2,60],
+[["5266","8470","1241","9625","0192","8707","9545","3730","9388","4631","",""],3,2,1,60],
+[["5208","1374","3023","0725","6678","0411","7996","4195","5429","8863","",""],3,2,0,60],
+[["7016","5184","2207","9539","9028","3924","8363","6545","7071","1486","",""],-1,0,2,60]],rule=null,stars=0;
+function winterScene(){
+ var r=rng(317),sky='',trees='',near='';
+ for(let i=0;i<230;i++)sky+='<circle fill="white" opacity="'+(.25+r()*.7)+'" cx="'+r()*1440+'" cy="'+r()*670+'" r="'+(.6+r()*1.7)+'"/>';
+ for(let x=-30;x<1500;x+=16){
+ let h=.24+r()*.54;
+ trees+='<use href="#fir" transform="translate('+x+' '+(712+96*Math.sin(x/467)-130*h)+') scale('+h+')"/>';
+ }
+ for(let x of [-10,36,81,270,1150,1360,1407,1450]){
+ let h=x<105||x>1350?1.35+r()*1.15:.72;
+ near+='<use href="#fir" transform="translate('+x+' '+(835-137*h)+') scale('+h+')"/>';
+ }
+ document.getElementById('stars').innerHTML=sky;
+ document.getElementById('forest').innerHTML=trees;
+ document.getElementById('closeTrees').innerHTML=near;
+ for(let i=0;i<52;i++){
+ let e=document.createElement('i'),d=1+3*r();
+ e.style.cssText='width:'+d+'px;height:'+d+'px;left:'+r()*100+'%;opacity:'+(.22+r()*.65)+';animation-duration:'+(9+r()*12)+'s;animation-delay:-'+22*r()+'s';
+ document.getElementById('flakes').appendChild(e)
+ }
 }
-function genLevel(l){
-  var k=colorsFor(l),r=rng(l*7919+101),cols=shuffle(PAL.map(function(_,i){return i}),r).slice(0,k);
-  for(var attempt=0;attempt<80;attempt++){
-    var balls=[];cols.forEach(function(c){for(var i=0;i<CAP;i++)balls.push(c)});shuffle(balls,r);
-    var t=[];for(var i=0;i<k;i++)t.push(balls.slice(i*CAP,i*CAP+CAP));t.push([]);t.push([]);
-    if(okDeal(t)&&solve(t,false,120000))return t;
-  }
-  var s=scramble(k,r);return s.map(function(a){return a.map(function(c){return cols[c]})});
+winterScene();
+function deal(l){
+ let row=deals[l<=120?l-1:15+(l-121)%105],r=rng(122+l);
+ let palette=l===1?[0,2,3,4,6]:shuffle([0,1,2,3,4,5,6,7,8,9],r);
+ let idx=row[0].map((_,i)=>i);
+ if(l>120)shuffle(idx,r);
+ rule={ice:idx.indexOf(row[1]),need:row[2],fog:row[3],par:row[4]};
+ return idx.map(i=>row[0][i].split('').map(v=>palette[+v]));
 }
-
+function locked(i){return rule&&rule.ice===i&&tubes.filter(isDone).length<rule.need}
+function winterUI(){
+ let n=tubes.filter(isDone).length,lock=rule&&locked(rule.ice),left=lock?rule.need-n:0;
+ document.getElementById('count').textContent=n+' / '+String(init.flat().length/4);
+ document.getElementById('task').textContent=lock?'❄ До оттаивания ещё '+left+(left===1?' цвет':' цвета'):rule&&rule.fog?'Иней сойдёт, когда шарик окажется сверху':'Соберите каждый цвет в свою пробирку';
+ document.getElementById('par').textContent=rule?' / '+rule.par+' ★':'';
+ let valid=false;
+ tubeEls.forEach((e,i)=>{
+  e.classList.toggle('frozen',!!locked(i));e.dataset.lock='❄ '+left;
+  e.classList.toggle('target',sel>=0&&i!==sel&&!locked(i)&&!!canDrop(sel,i));
+  ballEls[i].forEach((el,k)=>el.classList.toggle('mask',!!rule&&k<rule.fog&&k<tubes[i].length-1&&tubes[i].some(c=>c!==tubes[i][k])));
+  if(!locked(i)&&tubes[i].length&&!isDone(tubes[i])&&tubes.some((b,j)=>i!==j&&!locked(j)&&canDrop(i,j)&&(b.length||new Set(tubes[i]).size>1)))valid=true;
+ });
+ hint.textContent=valid?'Выберите шарик, затем пустую колбу или такой же цвет':'Нет полезных ходов. Отмените ход или начните заново';
+ hint.style.opacity=!allDone()&&(!valid||level===1&&!hist.length&&sel<0)?1:0;
+}
 // ---------- состояние ----------
 var root=document.documentElement,board=document.getElementById('board'),lvlN=document.getElementById('lvlN'),movesEl=document.getElementById('moves');
 var undoBtn=document.getElementById('undoBtn'),restartBtn=document.getElementById('restartBtn'),tubeBtn=document.getElementById('tubeBtn'),hint=document.getElementById('hint');
@@ -205,8 +400,8 @@ function allDone(){return tubes.every(function(a){return !a.length||isDone(a)})}
 
 function startLevel(l,fromSave){
   level=l;
-  if(fromSave){init=fromSave.init;tubes=fromSave.tubes;hist=fromSave.hist;extra=fromSave.extra}
-  else{init=genLevel(l);tubes=clone(init);hist=[];extra=false}
+  if(fromSave){rule=fromSave.rule||null;init=fromSave.init;tubes=fromSave.tubes;hist=fromSave.hist;extra=fromSave.extra}
+  else{init=deal(l);tubes=clone(init);hist=[];extra=false}
   sel=-1;won=false;kb=Math.min(kb,tubes.length-1);
   lvlN.textContent=level;lvlN.classList.remove('bump');void lvlN.offsetWidth;lvlN.classList.add('bump');
   hint.style.opacity=level===1&&!hist.length?1:0;
@@ -227,17 +422,19 @@ function layout(){
   var W=window.innerWidth,H=window.innerHeight;
   var h=Math.round(Math.max(40,Math.min(62,H*.085))),b=Math.round(Math.max(48,Math.min(70,H*.1)));
   root.style.setProperty('--h',h+'px');root.style.setProperty('--b',b+'px');
-  var bw=W,bh=H-h-b;
+  var g=H<460?22:36;
+  root.style.setProperty('--g',g+'px');
+  var bw=W,bh=H-h-b-g;
   var n=tubes.length||1,best=null;
   for(var r=1;r<=4;r++){
     var per=Math.ceil(n/r);
-    var dW=(bw-24)/(per*TW+(per-1)*GAP),dH=(bh-14-(level===1?18:0))/(r*(LIFT+TH)+(r-1)*RG);
+    var dW=(bw-24)/(per*TW+(per-1)*GAP),dH=(bh-(H<460?31:52))/(r*(LIFT+TH)+(r-1)*RG);
     var d=Math.min(dW,dH,74);
     if(!best||d>best.d+1)best={d:d,r:r};
   }
   D=Math.max(14,Math.floor(best.d));root.style.setProperty('--d',D+'px');
   var rows=best.r,base=Math.floor(n/rows),ex=n%rows,idx=0;
-  var totalH=rows*(LIFT+TH)*D+(rows-1)*RG*D,y0=Math.max(4,(bh-totalH)/2-(level===1?8:0));
+  var totalH=rows*(LIFT+TH)*D+(rows-1)*RG*D,y0=Math.max(4,(bh-totalH)/2-(H<460?10:19));
   pos=[];
   for(var ri=0;ri<rows;ri++){
     var m=base+(ri<ex?1:0),rowW=m*TW*D+(m-1)*GAP*D,x0=(bw-rowW)/2;
@@ -262,6 +459,7 @@ function anim(e,frames,dur,ease){
 }
 
 function updUI(){
+  if(!won&&init)winterUI();
   movesEl.textContent=hist.length;
   undoBtn.disabled=!hist.length||won;
   restartBtn.disabled=!hist.length||won;
@@ -304,6 +502,7 @@ function moveBall(f,t,record){
 }
 function tap(t){
   if(won||busy||paused)return;
+  if(locked(t)){shake(t);toast('Заполните пробирку одним цветом, чтобы растопить лёд');return}
   touched=true;ensureAudio();
   hint.style.opacity=0;
   if(sel<0){
@@ -312,7 +511,9 @@ function tap(t){
   }
   if(t===sel){lower();updUI();return}
   if(canDrop(sel,t)){
+    var cold=rule&&rule.ice>=0&&locked(rule.ice);
     var f=sel;sel=-1;moveBall(f,t,true);
+    if(cold&&!locked(rule.ice)){sparks(rule.ice);toast('Лёд растаял! Пробирка открыта')}
     var done=isDone(tubes[t]);
     setTimeout(function(){beep(done?880:330,.08,'triangle',.14);if(done){chime();sparks(t)}},300);
     updUI();
@@ -339,6 +540,7 @@ function restart(){
 // Дополнительную пробирку можно получить за просмотр рекламы.
 function addTube(){
   if(extra||won||busy||paused)return;
+  if(!window.Gamely||!sdk){toast('Бонус доступен на PlayGamely');return}
   busy=true;ensureAudio();
   if(sel>=0){lower();updUI()}
   Gamely.watchReward(sdk,tubeBtn,toast).then(function(ok){
@@ -351,6 +553,7 @@ function addTube(){
 }
 
 function sparks(t){
+  if(!pos[t]||!tubes[t]?.length)return;
   var p=pos[t],cx=p.x+p.w/2,cy=p.y,col=PAL[tubes[t][0]][1];
   for(var i=0;i<14;i++){
     var s=document.createElement('div');s.className='spark';
@@ -366,12 +569,14 @@ function win(){
   won=true;updUI();
   var moves=hist.length,done=level;
   if(sdk)sdk.leaderboard.setScore(done,{board:'level'}).catch(function(){});
+  var score=!rule?1:moves<=rule.par&&!extra?3:moves<=rule.par+8?2:1;
+  stars+=score;
   level=level+1;init=null;hist=[];
   saveRaw();
   setTimeout(function(){
     fanfare();confetti();
     document.getElementById('ovT').textContent='Уровень '+done+' пройден!';
-    document.getElementById('ovS').textContent='Ходов: '+moves+'. Дальше — '+(colorsFor(done+1)>colorsFor(done)?'больше цветов и пробирок.':'новая расстановка.');
+    document.getElementById('ovS').textContent='★'.repeat(score)+'☆'.repeat(3-score)+'  ·  '+moves+' ходов  ·  Всего ★ '+stars+'\n'+(done===1?'Дальше — шарики под инеем':done===2?'Дальше — замёрзшая пробирка':'Дальше — новая зимняя головоломка');
     var bs=document.getElementById('ovBalls');bs.innerHTML='';
     var used={};tubes.forEach(function(a){if(a.length)used[a[0]]=1});
     Object.keys(used).slice(0,10).forEach(function(c,i){var d=document.createElement('div');d.innerHTML=ballSVG(+c);var s=d.firstChild;s.style.animationDelay=(i*60)+'ms';bs.appendChild(s)});
@@ -379,7 +584,7 @@ function win(){
   },650);
 }
 function next(){
-  if(busy)return;busy=true;
+  if(busy||paused)return;busy=true;
   var p=sdk?sdk.ads.fullscreen():Promise.resolve({shown:false});
   p.catch(function(){}).then(function(){
     busy=false;ov.classList.remove('show');
@@ -392,8 +597,8 @@ function showGen(fn){var g=document.getElementById('gen');g.style.display='flex'
 // sdk присваиваем только после чтения сохранения, иначе первое действие затрёт старый прогресс.
 function saveRaw(){
   if(!sdk)return;
-  var game=(!won&&init&&init.length)?{init:init,tubes:tubes,hist:hist,extra:extra}:null;
-  sdk.data.set({v:1,level:level,mute:mute,game:game}).catch(function(){});
+  var game=(!won&&init&&init.length)?{init:init,tubes:tubes,hist:hist,extra:extra,rule:rule}:null;
+  sdk.data.set({v:1,level:level,mute:mute,stars:stars,game:game}).catch(function(){});
 }
 function save(){if(!won)saveRaw()}
 function validGame(g){
@@ -401,6 +606,7 @@ function validGame(g){
   function okT(t){return Array.isArray(t)&&t.length>=3&&t.length<=14&&t.every(function(a){return Array.isArray(a)&&a.length<=CAP&&a.every(function(c){return c===(c|0)&&c>=0&&c<MAXC})})}
   if(!okT(g.init)||!okT(g.tubes))return false;
   function cnt(t){var m={};t.forEach(function(a){a.forEach(function(c){m[c]=(m[c]||0)+1})});return m}
+  if(g.rule&&(!Number.isInteger(g.rule.ice)||g.rule.ice>=g.init.length||g.rule.ice< -1||![0,1,2].includes(g.rule.need)||![0,1,2].includes(g.rule.fog)||!Number.isInteger(g.rule.par)))return false;
   var a=cnt(g.init),b=cnt(g.tubes),ka=Object.keys(a);
   if(ka.length!==Object.keys(b).length)return false;
   for(var i=0;i<ka.length;i++)if(a[ka[i]]!==CAP||b[ka[i]]!==CAP)return false;
@@ -412,7 +618,8 @@ function applySave(d){
   if(typeof d.mute==='boolean'){mute=d.mute;drawMute()}
   var l=typeof d.level==='number'&&isFinite(d.level)?Math.max(1,Math.min(9999,Math.floor(d.level))):1;
   if(touched&&l<=level)return false;
-  if(validGame(d.game))startLevel(l,{init:d.game.init,tubes:d.game.tubes,hist:d.game.hist,extra:d.game.extra===true});
+  stars=Number.isSafeInteger(d.stars)?d.stars:0;
+  if(validGame(d.game))startLevel(l,{init:d.game.init,tubes:d.game.tubes,hist:d.game.hist,extra:d.game.extra===true,rule:d.game.rule});
   else if(l!==level||touched)startLevel(l);
   return true;
 }
