@@ -104,6 +104,13 @@ docker run --rm --network none --entrypoint sh "$new_image" -ec '
 '
 docker tag "$(docker inspect --format '{{.Image}}' "$container")" "$old_image"
 mkdir -p "$backup"
+# Архив пишется на VPS вместе с базой. Оставляем запас для WAL и новых запросов.
+data_kib=$(docker compose exec -T app du -sk /data | awk '{print $1}')
+free_kib=$(df -Pk "$backup" | awk 'END {print $4}')
+if (( free_kib < data_kib + 1048576 )); then
+  printf '%s\n' 'Недостаточно места для резервной копии и запаса в 1 ГБ. Рабочий контейнер продолжает работать.'
+  exit 2
+fi
 cp -p .env "$backup/.env"
 git -C "$stage" diff --cached --name-only "$snapshot" > "$backup/paths"
 mkdir -p "$backup/source"
