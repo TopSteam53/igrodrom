@@ -332,7 +332,8 @@
   const AVATAR_BG = ['#2E6BFF', '#F2434F', '#17B26A', '#8B5CF6', '#E8890C', '#0E9F9A', '#C2417B', '#475569'];
   const PROFILE_ART = Object.freeze({"starfall": "/profile-art/starfall.svg", "crescent-moon": "/profile-art/crescent-moon.svg", "magma-crown": "/profile-art/magma-crown.svg", "ember": "/profile-art/ember.svg", "surf": "/profile-art/surf.svg", "sea-drop": "/profile-art/sea-drop.svg"});
   function profilePicture(src, cls, width) {
-    const still = src.replace(/\/[^/]+\.svg$/, (file) => '/profile-art' + file.replace('.svg', '-still.svg'));
+    const file = src.split('/').at(-1);
+    const still = '/profile-art/' + file.replace('.svg', '-still.svg');
     return `<picture class="${cls}"><source media="(prefers-reduced-motion: reduce)" srcset="${still}"><img src="${src}" width="${width}" height="${width}" loading="lazy" alt=""></picture>`;
   }
   function avatarHTML(u, size = 32) {
