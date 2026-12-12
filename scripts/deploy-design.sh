@@ -6,6 +6,10 @@ cd /opt/igrodrom
 base=9c70b34b7002eeafee0a177d12846700895145ed
 release=${1:?Укажите хеш коммита релиза}
 reuse_backup=${2:-}
+original=${3:?Нужен исходный образ с РСЯ}
+[[ "$original" =~ ^playgamely-rollback:[a-f0-9]{12}-[0-9]+$ ]]
+docker image inspect "$original" >/dev/null
+probe=''
 if [[ -n "$reuse_backup" ]]; then
   [[ "$reuse_backup" =~ ^/var/backups/igrodrom/design-[0-9]{8}-[0-9]{6}$ ]]
   [[ -s "$reuse_backup/igrodrom.db" && -s "$reuse_backup/data.tgz" ]]
@@ -14,28 +18,23 @@ fi
 [[ "$release" =~ ^[a-f0-9]{40}$ ]] || exit 2
 live_head=$(git rev-parse HEAD)
 free_before_kib=$(df -Pk /var/lib/docker | awk 'END {print $4}')
-if (( free_before_kib < 1572864 )); then
-  printf '%s\n' 'Для сборки нужно не менее 1,5 ГБ свободного места. Контейнер не переключался.'
+minimum=1572864
+if [[ -n "$reuse_backup" ]]; then minimum=1048576; fi
+if (( free_before_kib < minimum )); then
+  printf '%s\n' 'Недостаточно места для сборки. Контейнер не переключался.'
   exit 2
 fi
 git fetch https://github.com/TopSteam53/igrodrom.git refs/heads/release/playgamely-design-games
-git merge-base --is-ancestor "$release" FETCH_HEAD && git merge-base --is-ancestor "$base" "$release"
+git merge-base --is-ancestor "$release" FETCH_HEAD
+git merge-base --is-ancestor "$base" "$release"
 stage=$(mktemp -d /tmp/playgamely-design.XXXXXX)
 backup="/var/backups/igrodrom/design-$(date +%Y%m%d-%H%M%S)"
 rollback=false
-publish_started=false
 cleanup() {
   local status=$?
+  if (( status != 0 )); then echo "Проверка не прошла (код $status)."; fi
   trap - EXIT
-  if "$publish_started"; then
-    while IFS= read -r file; do
-      if [[ -f "$backup/source/$file" ]]; then
-        cp -p "$backup/source/$file" "$file"
-      elif [[ -f "$file" ]]; then
-        rm -f "$file"
-      fi
-    done < "$backup/paths"
-  fi
+  if [[ -n "$probe" ]]; then docker rm -v "$probe" >/dev/null || true; fi
   if "$rollback"; then
     docker compose logs --tail=30 app > "$backup/failed-app.log" 2>&1 || true
     printf '%s\n' 'Проверка после запуска не прошла. Возвращаю прежний образ.'
@@ -45,22 +44,22 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
-git worktree add --detach "$stage" "$live_head"
-# Снимок текущего кода, включая файлы, добавленные на сервере вручную.
-# Файлы окружения и база не копируются в Git.
-for dir in public server; do
-  cp -a "$dir/." "$stage/$dir/"
+git worktree add --detach --no-checkout "$stage" "$live_head"
+# The production app and its advertising stack were deployed independently of the VPS checkout.
+probe=$(docker create --network none "$original")
+for dir in public server package.json; do
+  docker cp "$probe:/app/$dir" "$stage/$dir"
 done
-cp -p Dockerfile package.json "$stage/"
-# Эти два файла уже сравнивались по действующим страницам, поэтому берём
-# их точные исходники из образа, который обслуживает сайт.
-docker compose cp app:/app/public/index.html "$stage/public/index.html"
-docker compose cp app:/app/public/games/ballsort/index.html "$stage/public/games/ballsort/index.html"
-git -C "$stage" add public server Dockerfile package.json
+docker rm -v "$probe" >/dev/null
+probe=''
+printf 'FROM %s\nCOPY public /app/public\nCOPY server /app/server\n' "$original" > "$stage/Dockerfile"
+grep -q 'adv.rewarded' "$stage/public/sdk/v1.js" || { echo 'В исходном образе нет рекламы за награду'; exit 2; }
+grep -q 'yandex.ru/ads/system/context.js' "$stage/public/ads.js"
+git -C "$stage" add -f public server Dockerfile package.json
 git -C "$stage" -c user.name='PlayGamely Deploy' -c user.email=deploy@playgamely.ru \
   commit --allow-empty -m "Снимок кода VPS перед выкладкой"
-snapshot=$(git -C "$stage" rev-parse HEAD)
-if ! git diff --binary "$base" "$release" -- public server   ':!public/games/catalog.json' ':!public/index.html' ':!public/account.html' ':!public/admin.html'   ':!public/cabinet.html' ':!public/developers.html' ':!public/games/ballsort/index.html' ':!server/app.js'  | git -C "$stage" apply --3way; then
+echo "Проверяю совместимость оформления с исходным образом РСЯ"
+if ! git diff --binary "$base" "$release" -- public server   ':!public/games/catalog.json' ':!public/home.css' ':!public/index.html' ':!public/account.html' ':!public/admin.html'   ':!public/cabinet.html' ':!public/developers.html' ':!public/games/ballsort/index.html' ':!server/app.js'  | git -C "$stage" apply --3way; then
   printf '%s\n' 'Релиз расходится с кодом VPS. Контейнеры и рабочие файлы не менялись.'
   git -C "$stage" diff --name-only --diff-filter=U
   exit 2
@@ -98,8 +97,15 @@ old_image="playgamely-rollback:${live_head:0:12}-$(date +%s)"
 # Снимок собирается с umask 077. Файлы образа должны читаться пользователем node.
 chmod -R a+rX "$stage/public" "$stage/server"
 chmod a+r "$stage/Dockerfile" "$stage/package.json"
-docker build -t "$new_image" "$stage"
-docker run --rm --network none --entrypoint sh "$new_image" -ec '
+printf '.git\n' > "$stage/.dockerignore"
+echo "Проверяю запуск и настройки Яндекса"
+docker build -q -t "$new_image" "$stage"
+# Only pass the public ad configuration to the isolated smoke test.
+docker compose exec -T app node -e '
+  for(const [k,v] of Object.entries(process.env))
+    if(/^(ADS_(PROVIDER|BANNER|YANDEX_[A-Z0-9_]+)|RSYA_[A-Z0-9_]+)$/.test(k) && !/[\r\n]/.test(v)) console.log(k+"="+v)
+' > "$stage/.ad-env"
+docker run --rm --network none --env-file "$stage/.ad-env" --entrypoint sh "$new_image" -ec '
   unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
   node server/index.js & server_pid=$!
   trap "kill $server_pid 2>/dev/null || true" EXIT
@@ -107,6 +113,8 @@ docker run --rm --network none --entrypoint sh "$new_image" -ec '
     kill -0 "$server_pid"
     if wget -qO /tmp/health.json http://127.0.0.1:3000/healthz; then
       grep -q "\"ok\":true" /tmp/health.json
+      wget -qO /tmp/config.json http://127.0.0.1:3000/api/config
+      node -e "const a=require(\"/tmp/config.json\").ads; const y=a.yandex||{}; console.log(a.provider,a.banner,Object.keys(y).filter(k=>y[k]?.length)); if(a.provider!==\"yandex\"||![y.rewardedDesktop,y.rewardedTouch].some(Boolean)||![y.fullscreenDesktop,y.fullscreenTouch].some(Boolean))process.exit(2)"
       exit 0
     fi
     sleep 1
@@ -125,22 +133,21 @@ if (( free_kib < required_kib )); then
   exit 2
 fi
 cp -p .env "$backup/.env"
-git -C "$stage" diff --cached --name-only "$snapshot" > "$backup/paths"
-mkdir -p "$backup/source"
-while IFS= read -r file; do
-  if [[ -f "$file" ]]; then cp -p --parents "$file" "$backup/source"; fi
-done < "$backup/paths"
+# Keep original VPS checkout intact. Persist the tested image for Compose.
 printf '%s\n' "$live_head" > "$backup/git-head"
 printf 'services:\n  app:\n    image: %s\n' "$old_image" > "$backup/rollback.yml"
 printf 'services:\n  app:\n    image: %s\n' "$new_image" > "$backup/release.yml"
 # Согласованная копия SQLite и копии загруженных файлов.
-docker compose exec -T app node -e '
+db_copy=$(docker compose exec -T app node -e '
   const {DatabaseSync} = require("node:sqlite");
-  const db = new DatabaseSync("/data/igrodrom.db");
-  db.prepare("VACUUM INTO ?").run("/tmp/playgamely-design-backup.db");
+  const db = new DatabaseSync("/data/igrodrom.db",{readOnly:true});
+  const tmp = "/tmp/playgamely-repair-" + require("node:crypto").randomUUID() + ".db";
+  db.prepare("VACUUM INTO ?").run(tmp);
+  console.log(tmp);
   db.close();
-'
-docker compose cp app:/tmp/playgamely-design-backup.db "$backup/igrodrom.db"
+')
+[[ $db_copy =~ ^/tmp/playgamely-repair-[a-f0-9-]+\.db$ ]]
+docker compose cp "app:$db_copy" "$backup/igrodrom.db"
 if [[ -n "$reuse_backup" ]]; then
   ln "$reuse_backup/data.tgz" "$backup/data.tgz"
 else
@@ -159,22 +166,16 @@ curl -fsS --max-time 15 "https://playgamely.ru/play/3c852adb8e21d886/js/game.js?
 cmp "$backup/check-perekup.js" "$stage/public/releases/perekup/js/game.js"
 curl -fsS --max-time 15 "https://playgamely.ru/play/465a35d9aae15df1/?release=${release:0:12}" > "$backup/check-ballsort.html"
 grep -q 'Зимний сезон' "$backup/check-ballsort.html"
-# Сохраняем только файлы релиза, сохраняя правки VPS для будущих сборок.
-while IFS= read -r file; do
-  if [[ -f "$backup/source/$file" ]]; then
-    cmp "$file" "$backup/source/$file"
-  elif [[ -e "$file" ]]; then
-    printf 'Файл %s появился во время сборки\n' "$file"
-    exit 2
-  fi
-done < "$backup/paths"
-publish_started=true
-while IFS= read -r file; do
-  mkdir -p "$(dirname "$file")"
-  cp -p "$stage/$file" "$file"
-done < "$backup/paths"
+for item in home.css gamejam.js sdk/v1.js ads.js; do
+  curl -fsS --max-time 10 "https://playgamely.ru/$item" | cmp - "$stage/public/$item"
+done
+for page in account admin cabinet developers; do
+  curl -fsS --max-time 10 "https://playgamely.ru/$page" > "$backup/check-$page.html"
+  grep -q 'logo pg-logo' "$backup/check-$page.html"
+  grep -q 'portal-design.css' "$backup/check-$page.html"
+done
+curl -fsS --max-time 10 https://playgamely.ru/api/config | python3 -c 'import json,sys; a=json.load(sys.stdin)["ads"]; y=a["yandex"]; print(a["provider"],a["banner"]); sys.exit(0 if a["provider"]=="yandex" and (y.get("rewardedDesktop") or y.get("rewardedTouch")) and (y.get("fullscreenDesktop") or y.get("fullscreenTouch")) else 2)'
 project=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$(docker compose ps -q app)")
 if [[ -n "$project" ]]; then docker tag "$new_image" "$project-app:latest"; fi
 rollback=false
-publish_started=false
 printf '\nВыложено на https://playgamely.ru/\nРезервная копия: %s\n' "$backup"
