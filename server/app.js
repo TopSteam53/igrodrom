@@ -1395,14 +1395,52 @@ export function createApp({
   // сразу кладёт в HTML карточки игр, ссылки на категории и текст об игре — скрипт потом перерисует их так же.
   const fileUrl = (id, file) => `/play/${id}/${file.split('/').map(encodeURIComponent).join('/')}`;
   const pageGame = (url) => { const id = url.searchParams.get('id'); return id && /^[0-9a-f]{16}$/.test(id) ? q.publicGame.get(id) : null; };
+  // Обложки витрины. Сохраняем приоритет новых загрузок авторов.
+  const missingCoverArt = new Map([
+    ['99c0c0fa6bbe4589', '/covers/neon-core-swarm.jpg'],
+    ['438f46a4ea43848b', '/covers/generator-nomerov-rb.jpg'],
+  ]);
+  const replacementCoverArt = new Map([
+    ['0e6933ecee029150', '/covers/snake.jpg'],
+    ['111127d18368b788', '/covers/fifteen.jpg'],
+    ['1ba442f13ce88f53', '/covers/breakout.jpg'],
+    ['2e116eca9a740a72', '/covers/clicker.jpg'],
+    ['3c852adb8e21d886', '/covers/perekup.jpg'],
+    ['465a35d9aae15df1', '/covers/ballsort.jpg'],
+    ['608a79f74c5eb039', '/covers/flappy.jpg'],
+    ['750450f07bf26050', '/covers/busy.jpg'],
+    ['8025d25c21a9cb05', '/covers/2048.jpg'],
+    ['823fc2845064c19d', '/covers/blockpuzzle.jpg'],
+    ['87224a04a501baac', '/covers/starpatrol.jpg'],
+    ['88b463ced6305e47', '/covers/sova.jpg'],
+    ['b8290135eecbd514', '/covers/tictactoe.jpg'],
+    ['b9bbb3bdff2c6672', '/covers/schet.jpg'],
+    ['cc8bb241c4ce4add', '/covers/airhockey.jpg'],
+    ['cfde64a703059b2d', '/covers/minesweeper.jpg'],
+    ['d17762deb093c9fd', '/covers/collage.jpg'],
+    ['d48506508a241803', '/covers/murmerzh.jpg'],
+    ['d8b898ddbab4f42b', '/covers/sudoku.jpg'],
+    ['dbcc831b707c507d', '/covers/slovo.jpg'],
+    ['df42950f75e722ed', '/covers/ogonek.jpg'],
+    ['e636ae26b2aaa281', '/covers/memory.jpg'],
+    ['e7a7308fc43a5945', '/covers/match3.jpg'],
+    ['f97afcd4ecd7317b', '/covers/checkers.jpg'],
+    ['f9a3c75d311a9d79', '/covers/klondike.jpg'],
+  ]);
+  function catalogCover(g) {
+    if (!g.cover) return missingCoverArt.get(g.id) || null;
+    if (g.cover === 'cover.jpg' && replacementCoverArt.has(g.id)) return replacementCoverArt.get(g.id);
+    return fileUrl(g.id, g.cover);
+  }
   function catalogGames() {
     const entries = gamejam?.showcaseIds();
     return q.publicGames.all().map((game) => entries?.has(game.id) ? { ...game, gamejam: true } : game);
   }
   function cardHtml(g) {
     const e = escHtml;
+    const cover = catalogCover(g);
     return `<a class="card" href="${e(gamePath(g))}"><div class="cover">` +
-      (g.cover ? `<img src="${e(fileUrl(g.id, g.cover))}" alt="${e(g.title)}" loading="lazy">` : '') +
+      (cover ? `<img src="${e(cover)}" alt="${e(g.title)}" loading="lazy">` : '') +
       `<span class="age">${e(g.age || '0+')}</span>` +
       (g.gamejam ? '<span class="flag gamejam-flag">Геймджем</span>' : '') +
       `</div><div class="card-body"><b class="card-title">${e(g.title)}</b>` +
@@ -1698,7 +1736,7 @@ export function createApp({
     }
     if (p === '/api/games' && m === 'GET') {
       return send(res, 200, { games: catalogGames().map((g) => ({
-        ...g, tags: metaView(g).tags, ad_rewarded_provider: rewardedProvider(ads, g.id),
+        ...g, display_cover: catalogCover(g), tags: metaView(g).tags, ad_rewarded_provider: rewardedProvider(ads, g.id),
         ad_fullscreen_provider: fullscreenProvider(ads, g.id),
       })) });
     }

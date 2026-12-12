@@ -1,0 +1,41 @@
+/* Общий стиль профиля, кабинета, формы заявки и админки */
+:root:not([data-theme=light]) .pg-page {
+  --paper:#101115;
+  --panel:#1a1c23;
+  --panel-hover:#242630;
+  --pg-sidebar:#15161b;
+  --line:#30323d;
+  --key-line:#434553;
+  --pg-border:#30323d;
+  --pg-accent:#bdff56;
+  --pg-warm:#20272a;
+  --pg-warm-border:#3b4741;
+  --pg-selected:#313c24;
+  --ink:#f7f7fa;
+  --ink-2:#b4b6c2;
+}
+.pg-header .pg-logo { display:inline-flex; align-items:center; gap:8px; }
+.pg-logo .pad { width:1.3em; height:1.1em; color:#538416; flex:none; }
+.pg-logo b { color:#538416; }
+:root:not([data-theme=light]) .pg-logo :is(b,.pad) { color:#bdff56; }
+.pg-page :is(.panel,.kpi,.shop-it) { border-radius:16px; }
+.pg-page :is(.adm-main,.cab-pane) :is(h1,h2), .pg-page h1.profile-name { letter-spacing:-.035em; }
+.pg-page .me-card {
+  border:1px solid #8b6ec04d;
+  border-radius:25px;
+  background:radial-gradient(ellipse at top right,#6846a84d,transparent 70%),var(--panel);
+}
+.pg-page .shop-stage {
+  border-color:color-mix(in srgb,#8957e9 46%,var(--line));
+  background:radial-gradient(ellipse at top left,#7952c337,transparent 75%),var(--panel);
+}
+.pg-publish {
+  padding:clamp(22px,4vw,52px);
+  margin-block:30px;
+  border:1px solid var(--pg-border);
+  border-radius:26px;
+  background:radial-gradient(ellipse at right,#7650c53d,transparent 75%),var(--panel);
+}
+.pg-publish h1 { margin:0; }
+.pg-publish p { color:var(--ink-2); margin:10px 0 16px; }
+#applyPanel { padding:clamp(18px,4vw,34px); border-radius:22px; }

@@ -12,6 +12,9 @@ import { ACHIEVEMENTS } from './rewards.js';
 // Рамки рисует public/app.js (avatarHTML: FRAME_ART и анимированные FRAME_FX), значки — ICON_ART там же,
 // цвета и переливы имени — public/style.css (.nc-*).
 export const FRAMES = [
+  {"id": "starfall", "title": "Звездопад", "price": 650, "anim": true},
+  {"id": "magma-crown", "title": "Корона магмы", "price": 1200, "anim": true},
+  {"id": "surf", "title": "Прибой", "price": 650, "anim": true},
   { id: 'dashed', title: 'Пунктир', price: 40 },
   { id: 'double', title: 'Двойное кольцо', price: 60 },
   { id: 'buttons', title: 'Кнопки геймпада', price: 90 },
@@ -29,6 +32,9 @@ export const FRAMES = [
   { id: 'crown', title: 'Королевская', price: 1500, anim: true },
 ];
 export const NAME_COLORS = [
+  {"id": "moon-silk", "title": "Лунный шёлк", "price": 250, "anim": true},
+  {"id": "sunset-heat", "title": "Жар заката", "price": 250, "anim": true},
+  {"id": "lagoon", "title": "Лагуна", "price": 250, "anim": true},
   { id: 'blue', title: 'Синий', price: 50 },
   { id: 'green', title: 'Зелёный', price: 50 },
   { id: 'red', title: 'Красный', price: 50 },
@@ -41,6 +47,9 @@ export const NAME_COLORS = [
   { id: 'goldshine', title: 'Золотой блеск', price: 1000, anim: true },
 ];
 export const ICONS = [
+  {"id": "crescent-moon", "title": "Полумесяц", "price": 120, "anim": true},
+  {"id": "ember", "title": "Уголёк", "price": 120, "anim": true},
+  {"id": "sea-drop", "title": "Капля", "price": 120, "anim": true},
   { id: 'heart', title: 'Сердце', price: 120 },
   { id: 'star', title: 'Звезда', price: 150 },
   { id: 'gamepad', title: 'Геймпад', price: 200 },
@@ -51,6 +60,9 @@ export const ICONS = [
   { id: 'crown', title: 'Корона', price: 1200 },
 ].map((i) => ({ ...i, anim: true }));
 export const PREMIUM_AVATARS = [
+  {"n": 34, "title": "Лунный кот", "price": 1200, "anim": true},
+  {"n": 35, "title": "Искрик", "price": 650, "anim": true},
+  {"n": 36, "title": "Медуза Луми", "price": 650, "anim": true},
   ...[
     { n: 17, title: 'Дракон' }, { n: 18, title: 'Ёжик' }, { n: 19, title: 'Кит' }, { n: 20, title: 'Осьминог' },
     { n: 21, title: 'Хомяк' }, { n: 22, title: 'Попугай' }, { n: 23, title: 'Олень' }, { n: 24, title: 'Акула' },

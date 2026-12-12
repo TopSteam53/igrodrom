@@ -437,40 +437,8 @@ window.addEventListener('popstate', () => {
 initHeader({ onSearch: (q) => setState({ q }) });
 
 loadCatalog().then(async ({ live, games: list }) => {
-  // Обложки витрины. Сохраняем приоритет новых загрузок авторов.
-  const artwork = new Map([
-    ['99c0c0fa6bbe4589', '/covers/neon-core-swarm.jpg'],
-    ['438f46a4ea43848b', '/covers/generator-nomerov-rb.jpg'],
-  ]);
-  const updatedArt = new Map([
-    ['0e6933ecee029150', '/covers/snake.jpg'],
-    ['111127d18368b788', '/covers/fifteen.jpg'],
-    ['1ba442f13ce88f53', '/covers/breakout.jpg'],
-    ['2e116eca9a740a72', '/covers/clicker.jpg'],
-    ['3c852adb8e21d886', '/covers/perekup.jpg'],
-    ['465a35d9aae15df1', '/covers/ballsort.jpg'],
-    ['608a79f74c5eb039', '/covers/flappy.jpg'],
-    ['750450f07bf26050', '/covers/busy.jpg'],
-    ['8025d25c21a9cb05', '/covers/2048.jpg'],
-    ['823fc2845064c19d', '/covers/blockpuzzle.jpg'],
-    ['87224a04a501baac', '/covers/starpatrol.jpg'],
-    ['88b463ced6305e47', '/covers/sova.jpg'],
-    ['b8290135eecbd514', '/covers/tictactoe.jpg'],
-    ['b9bbb3bdff2c6672', '/covers/schet.jpg'],
-    ['cc8bb241c4ce4add', '/covers/airhockey.jpg'],
-    ['cfde64a703059b2d', '/covers/minesweeper.jpg'],
-    ['d17762deb093c9fd', '/covers/collage.jpg'],
-    ['d48506508a241803', '/covers/murmerzh.jpg'],
-    ['d8b898ddbab4f42b', '/covers/sudoku.jpg'],
-    ['dbcc831b707c507d', '/covers/slovo.jpg'],
-    ['df42950f75e722ed', '/covers/ogonek.jpg'],
-    ['e636ae26b2aaa281', '/covers/memory.jpg'],
-    ['e7a7308fc43a5945', '/covers/match3.jpg'],
-    ['f97afcd4ecd7317b', '/covers/checkers.jpg'],
-    ['f9a3c75d311a9d79', '/covers/klondike.jpg'],
-  ]);
-  games = list.map(g => {
-    if (!live) return g;
+  games = list;
+  if (!live) return g;
     if (updatedArt.has(g.id) && g.cover === 'cover.jpg') return { ...g, cover_url: updatedArt.get(g.id) };
     return !g.cover_url && artwork.has(g.id) ? { ...g, cover_url: artwork.get(g.id) } : g;
   });

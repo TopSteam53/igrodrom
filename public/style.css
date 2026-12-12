@@ -1068,3 +1068,18 @@ svg.fxl.over{z-index:2}
 @media(max-width:760px){.pt-src-form{grid-template-columns:1fr}}
 .pt-pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px;font-weight:600}
 .pt-pick select{width:auto;max-width:100%}
+
+/* Коллекции PlayGamely */
+.ava-fr > .pg-frame { position:absolute; inset:0; z-index:2; pointer-events:none; }
+.pg-frame img,.pg-profile-avatar img,.pg-nick-icon img { display:block; width:100%; height:100%; }
+.pg-profile-avatar { display:inline-block; overflow:hidden; flex:none; }
+.pg-profile-avatar img { object-fit:cover; }
+.pg-nick-icon { display:inline-flex; width:1.2em; height:1.2em; }
+@keyframes pgSilk{to{background-position:200% center}}
+.nc-moon-silk{background:linear-gradient(105deg,#b28bff, #fce0ff 18%,#fff3ad 24%,#b28bff 38%,white 48%,#b28bff 50%,#fce0ff 68%,#fff3ad 74%,#b28bff 88%,white 98%,#b28bff);background-size:200% 100%;background-clip:text;-webkit-background-clip:text;color:transparent;animation:pgSilk 6s linear infinite}
+.nc-sunset-heat{background:linear-gradient(105deg,#ff9057, #fff6bd 18%,#ffe468 24%,#ff9057 38%,white 48%,#ff9057 50%,#fff6bd 68%,#ffe468 74%,#ff9057 88%,white 98%,#ff9057);background-size:200% 100%;background-clip:text;-webkit-background-clip:text;color:transparent;animation:pgSilk 7s linear infinite}
+.nc-lagoon{background:linear-gradient(105deg,#46f5dd, #cbffff 18%,#b2ff97 24%,#46f5dd 38%,white 48%,#46f5dd 50%,#cbffff 68%,#b2ff97 74%,#46f5dd 88%,white 98%,#46f5dd);background-size:200% 100%;background-clip:text;-webkit-background-clip:text;color:transparent;animation:pgSilk 8s linear infinite}
+@media(prefers-reduced-motion:reduce){.nc-moon-silk,.nc-sunset-heat,.nc-lagoon{animation:none}}
+:root[data-theme="light"] .nc-moon-silk { color:#664094; background:none; }
+:root[data-theme="light"] .nc-sunset-heat { color:#9e4424; background:none; }
+:root[data-theme="light"] .nc-lagoon { color:#096755; background:none; }

@@ -44,7 +44,7 @@
       ...g,
       live: true,
       src: `/play/${g.id}/`,
-      cover_url: g.cover ? `/play/${g.id}/${encodeURIComponent(g.cover)}` : null,
+      cover_url: g.display_cover || (g.cover ? `/play/${g.id}/${encodeURIComponent(g.cover)}` : null),
       icon_url: g.icon ? `/play/${g.id}/${encodeURIComponent(g.icon)}` : null,
     };
   }
@@ -330,18 +330,26 @@
   // Аватарка: картинка или первая буква имени на цветном круге. С рамкой из витрины (u.frame) — тот же размер
   // снаружи: сама аватарка уменьшается до 78 %, рамка рисуется в оставшемся кольце, соседи не сдвигаются.
   const AVATAR_BG = ['#2E6BFF', '#F2434F', '#17B26A', '#8B5CF6', '#E8890C', '#0E9F9A', '#C2417B', '#475569'];
+  const PROFILE_ART = Object.freeze({"starfall": "/profile-art/starfall.svg", "crescent-moon": "/profile-art/crescent-moon.svg", "magma-crown": "/profile-art/magma-crown.svg", "ember": "/profile-art/ember.svg", "surf": "/profile-art/surf.svg", "sea-drop": "/profile-art/sea-drop.svg"});
+  function profilePicture(src, cls, width) {
+    const still = src.replace(/\/[^/]+\.svg$/, (file) => '/profile-art' + file.replace('.svg', '-still.svg'));
+    return `<picture class="${cls}"><source media="(prefers-reduced-motion: reduce)" srcset="${still}"><img src="${src}" width="${width}" height="${width}" loading="lazy" alt=""></picture>`;
+  }
   function avatarHTML(u, size = 32) {
     const art = FRAME_ART[u?.frame];
     const fx = FRAME_FX[u?.frame];
-    const s = art || fx ? Math.round(size * 0.78) : size;
+    const specialFrame = Object.hasOwn(PROFILE_ART, u?.frame) ? PROFILE_ART[u.frame] : null;
+    const s = art || fx || specialFrame ? Math.round(size * 0.78) : size;
     const name = String(u?.name || '?').trim();
     let ava;
-    if (u?.avatar) ava = `<img class="ava" src="${esc(u.avatar)}" width="${s}" height="${s}" alt="" loading="lazy">`;
+    if (/^\/avatars\/(34|35|36)\.svg$/.test(u?.avatar || '')) ava = profilePicture(u.avatar, 'ava pg-profile-avatar', s);
+    else if (u?.avatar) ava = `<img class="ava" src="${esc(u.avatar)}" width="${s}" height="${s}" alt="" loading="lazy">`;
     else {
       const bg = AVATAR_BG[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % AVATAR_BG.length];
       ava = `<span class="ava ava-letter" style="width:${s}px;height:${s}px;font-size:${Math.round(s * 0.45)}px;background:${bg}" aria-hidden="true">${esc([...name][0].toUpperCase())}</span>`;
     }
     // Анимированная рамка: слои под аватаркой (кольцо, свечение) и над ней (корона), --s — размер для свечения.
+    if (specialFrame) return `<span class="ava-fr" style="width:${size}px;height:${size}px">${ava}${profilePicture(specialFrame, 'pg-frame', size)}</span>`;
     if (fx) return `<span class="ava-fr fx-${u.frame}" style="width:${size}px;height:${size}px;--s:${size}px">${fx.under || ''}${ava}${fx.over || ''}</span>`;
     return art ? `<span class="ava-fr" style="width:${size}px;height:${size}px">${ava}<svg viewBox="0 0 100 100" aria-hidden="true">${art}</svg></span>` : ava;
   }
@@ -493,11 +501,13 @@
       crown: s(`<g class="bob"><path d="M3 18.5L1.8 7.2l5.6 4.2L12 3.6l4.6 7.8 5.6-4.2L21 18.5z" fill="#FFC531" stroke="#B37A00" stroke-width="1.2" stroke-linejoin="round"/><rect x="3" y="17.2" width="18" height="3.4" rx="1" fill="#E5A400" stroke="#B37A00" stroke-width="1"/><circle cx="12" cy="13.6" r="1.7" fill="#F2434F"/><circle cx="7.2" cy="14.6" r="1.1" fill="#2E9BFF"/><circle cx="16.8" cy="14.6" r="1.1" fill="#2E9BFF"/>${sp(12, 2.6, 3, .3)}</g>`),
     };
   })();
-  const nameIconHTML = (id) => (ICON_ART[id] ? `<span class="nico ni-${id}" aria-hidden="true">${ICON_ART[id]}</span>` : '');
+  const nameIconHTML = (id) => Object.hasOwn(PROFILE_ART, id)
+    ? `<span class="nico">${profilePicture(PROFILE_ART[id], 'pg-nick-icon', 24)}</span>`
+    : (ICON_ART[id] ? `<span class="nico ni-${id}" aria-hidden="true">${ICON_ART[id]}</span>` : '');
 
   // Имя игрока с цветом из витрины (u.nameColor) и значком (u.icon). Цвета — токены --nc-* с контрастом
   // не меньше 4.5:1 в обеих темах; переливы (neon…goldshine) — тоже токены, в style.css.
-  const NAME_COLORS = ['blue', 'green', 'red', 'purple', 'pink', 'gold', 'neon', 'rainbow', 'fire', 'goldshine'];
+  const NAME_COLORS = ['blue', 'green', 'red', 'purple', 'pink', 'gold', 'neon', 'rainbow', 'fire', 'goldshine', 'moon-silk', 'sunset-heat', 'lagoon'];
   function nameHTML(u, tag = 'span') {
     const c = NAME_COLORS.includes(u?.nameColor) ? ` class="nc-${u.nameColor}"` : '';
     return `<${tag}${c}>${nameIconHTML(u?.icon)}${esc(u?.name)}</${tag}>`;
