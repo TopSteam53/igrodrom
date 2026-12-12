@@ -1395,14 +1395,20 @@ export function createApp({
   // сразу кладёт в HTML карточки игр, ссылки на категории и текст об игре — скрипт потом перерисует их так же.
   const fileUrl = (id, file) => `/play/${id}/${file.split('/').map(encodeURIComponent).join('/')}`;
   const pageGame = (url) => { const id = url.searchParams.get('id'); return id && /^[0-9a-f]{16}$/.test(id) ? q.publicGame.get(id) : null; };
+  // Только для карточек без авторской обложки. Загрузка через кабинет всегда имеет приоритет.
+  const defaultCovers = new Map([
+    ['99c0c0fa6bbe4589', '/covers/neon-core-swarm.jpg'],
+    ['438f46a4ea43848b', '/covers/generator-nomerov-rb.jpg'],
+  ]);
   function catalogGames() {
     const entries = gamejam?.showcaseIds();
     return q.publicGames.all().map((game) => entries?.has(game.id) ? { ...game, gamejam: true } : game);
   }
   function cardHtml(g) {
     const e = escHtml;
+    const cover = g.cover ? fileUrl(g.id, g.cover) : defaultCovers.get(g.id);
     return `<a class="card" href="${e(gamePath(g))}"><div class="cover">` +
-      (g.cover ? `<img src="${e(fileUrl(g.id, g.cover))}" alt="${e(g.title)}" loading="lazy">` : '') +
+      (cover ? `<img src="${e(cover)}" alt="${e(g.title)}" loading="lazy">` : '') +
       `<span class="age">${e(g.age || '0+')}</span>` +
       (g.gamejam ? '<span class="flag gamejam-flag">Геймджем</span>' : '') +
       `</div><div class="card-body"><b class="card-title">${e(g.title)}</b>` +
@@ -1698,7 +1704,8 @@ export function createApp({
     }
     if (p === '/api/games' && m === 'GET') {
       return send(res, 200, { games: catalogGames().map((g) => ({
-        ...g, tags: metaView(g).tags, ad_rewarded_provider: rewardedProvider(ads, g.id),
+        ...g, fallback_cover: g.cover ? undefined : defaultCovers.get(g.id),
+        tags: metaView(g).tags, ad_rewarded_provider: rewardedProvider(ads, g.id),
         ad_fullscreen_provider: fullscreenProvider(ads, g.id),
       })) });
     }

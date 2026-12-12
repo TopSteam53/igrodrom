@@ -44,7 +44,7 @@
       ...g,
       live: true,
       src: `/play/${g.id}/`,
-      cover_url: g.cover ? `/play/${g.id}/${encodeURIComponent(g.cover)}` : null,
+      cover_url: g.cover ? `/play/${g.id}/${encodeURIComponent(g.cover)}` : g.fallback_cover || null,
       icon_url: g.icon ? `/play/${g.id}/${encodeURIComponent(g.icon)}` : null,
     };
   }
