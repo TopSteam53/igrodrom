@@ -89,6 +89,7 @@ chmod -R a+rX "$stage/public" "$stage/server"
 chmod a+r "$stage/Dockerfile" "$stage/package.json"
 docker build -t "$new_image" "$stage"
 docker run --rm --network none --entrypoint sh "$new_image" -ec '
+  unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
   node server/index.js & server_pid=$!
   trap "kill $server_pid 2>/dev/null || true" EXIT
   for attempt in $(seq 1 30); do
