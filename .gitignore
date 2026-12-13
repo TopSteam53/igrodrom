@@ -10,3 +10,14 @@ docs/
 .claude/worktrees/
 public/games/rubezh/
 dist/
+
+.ssh/
+*.pem
+*.ppk
+id_ed25519
+id_rsa
+*.key
+.env.*
+!.env.example
+backups/
+__pycache__/

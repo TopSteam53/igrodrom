@@ -36,3 +36,4 @@
 .free-toys img{width:100%;filter:drop-shadow(0 5px 6px #07091c);transition:transform .2s}
 .free-toys:hover img:nth-child(odd){transform:translateY(-5px)}
 @media(max-width:950px){.free-toys{grid-column:1/-1}}
+#pgCollection .pg-intro .shop-link{display:block;background:none;color:inherit;padding:10px 0 0;font-size:13px;width:fit-content;text-decoration:underline;text-underline-offset:4px}

@@ -17,7 +17,7 @@
 <script defer src="winter.js"></script>
 <link id="pg-winter-v3" rel="stylesheet" href="/winter-portal-v3.css">
 <link rel="stylesheet" href="/collection-v4.css">
-<script defer src="/collection-v4.js?v=6"></script>
+<script defer src="/collection-v4.js?v=7"></script>
 <link rel="stylesheet" href="/tree.css">
 <link rel="stylesheet" href="/festival.css">
 </head>
@@ -138,7 +138,7 @@
 </div></footer>
 
 <script src="app.js?v=fir5"></script>
-<script src="ads.js"></script>
+<script src="ads.js?v=home7"></script>
 <script src="gamejam.js?v=6"></script>
 <script>GameJam.home();</script>
 <script>
@@ -191,7 +191,20 @@ function updateHomeAd(eligible) {
   ad.classList.toggle('catalog-ad-filtered', !eligible);
   if (!eligible || !homeAdReady || homeAdStarted) return;
   homeAdStarted = true;
-  void IgrAds.banner(ad, 'home');
+  void IgrAds.banner(ad, 'home').then(() => {
+    if (ad.dataset.homeBannerState === 'not-visible') {
+      homeAdStarted = false;
+      if (!ad.classList.contains('catalog-ad-filtered') && !document.hidden) {
+        const retry = () => {
+          if (!ad.classList.contains('catalog-ad-filtered')) updateHomeAd(true);
+        };
+        if (!ad.dataset.visibilityRetry) {
+          ad.dataset.visibilityRetry = '1';
+          requestAnimationFrame(retry);
+        }
+      }
+    }
+  });
 }
 
 const SORTS = {

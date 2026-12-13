@@ -6,65 +6,78 @@
   if (!shop && now.getMonth() !== 11 && !(now.getMonth() === 0 && now.getDate() <= 14)) return;
   if(!shop){
     root.innerHTML=`<a class="fir" href="/tree"><img src="/fir-v4.svg" alt="Общая ёлка"></a>
-      <div class="pg-intro"><small>Бесплатные игрушки</small><h2>Общая ёлка</h2><a href="/tree">Украсить ёлку →</a></div>
-      <a class="free-toys" href="/tree" aria-label="Выбрать игрушку">${Array.from({length:6},(_,i)=>'<img alt="" src="/toy'+i+'.svg">').join('')}</a>`;
+      <div class="pg-intro"><small>Бесплатные игрушки</small><h2>Общая ёлка</h2><a href="/tree">Украсить ёлку →</a><a class="shop-link" href="/account#shop">Новые аватарки ↗</a></div>
+      <a class="free-toys" href="/tree" aria-label="Выбрать игрушку">${[6,0,7,1,8,3].map(i=>'<img alt="" src="/toy'+i+'.svg">').join('')}</a>`;
     root.hidden=false;
     return;
   }
-  const sets = [
-    ['Лунный дозор',34,'starfall','crescent-moon','moon-silk'],
-    ['Сердце вулкана',35,'magma-crown','ember','sunset-heat'],
-    ['Тайны прилива',36,'surf','sea-drop','lagoon']
+  const themes = [
+    [34,'starfall','crescent-moon','moon-silk','Лунный дозор'],
+    [35,'magma-crown','ember','sunset-heat','Сердце вулкана'],
+    [36,'surf','sea-drop','lagoon','Тайны прилива']
   ];
-  const art = (file,avatar=false) => `<picture><source media="(prefers-reduced-motion: reduce)" srcset="/profile-art/${file}-still.svg"><img alt="" src="/${avatar?'avatars':'profile-art'}/${file}.svg"></picture>`;
-  const link = '/account#shop';
-  root.innerHTML = `<a class="fir" href="/tree" aria-label="Общая ёлка"><img src="/fir-v4.svg" alt=""></a>
-    <div class="pg-intro"><small>Зимняя коллекция</small><h2>Образы профиля</h2>
-    <a href="${shop?'#shop':link}">${shop?'Все предметы':'В витрину'} →</a></div>
-    <div class="pg-sets">${sets.map(([label,a,f,i,c],n) => `<a class="pg-look" href="${shop?'#shop':'/account?look='+a+'#shop'}" data-look="${n}">
-      <span class="pg-mask">${art(a,true)}${art(f)}</span>
-      <span class="pg-sign">${art(i)}<b class="nc-${c}">PixelFox</b></span>
-      <small>${label}</small></a>`).join('')}</div>`;
-  root.hidden = false;
-  const name = value => {
-    if (value) root.querySelectorAll('.pg-sign b').forEach(el => el.textContent = value);
-  };
-  let active;
-  function choose(n, scroll) {
-    active = n;
-    if (!shop2) return;
-    name(user.name);
-    shopCat = 'gifts';
-    tryOn = null;
-    renderShop();
-    if (scroll) document.querySelector('#shopStage').scrollIntoView({block:'start'});
-  }
-  root.addEventListener('shoprender', () => {
-    if (shopCat !== 'gifts') active = undefined;
-    const n = active, set = sets[n];
-    root.querySelectorAll('[data-look]').forEach(el => el.setAttribute('aria-current',String(+el.dataset.look === n)));
-    if (set) {
-      const ids = ['avatar:'+set[1],'frame:'+set[2],'icon:'+set[3],'color:'+set[4]];
-      document.querySelectorAll('#shopList [data-item]').forEach(el => el.hidden = !ids.includes(el.dataset.item));
-      document.querySelector('#shopList .shop-sub').textContent = set[0];
+  const stage=document.getElementById('shopStage'), list=document.getElementById('shopList');
+  const tabs=document.getElementById('shopTabs');
+  root.before(tabs);
+  root.setAttribute('aria-label','Новые аватарки');
+  let first=true;
+  const label=it=>it.equipped?'Надето':it.owned?'Надеть':shop2.payments?'Купить за '+fmt(it.rubles)+' ₽':'Примерить';
+  function paint(){
+    if(!shop2 || !user)return;
+    stage.hidden=!tryOn;
+    root.hidden=shopCat!=='gifts';
+    if(root.hidden)return;
+    const item=id=>shop2.items.find(t=>t.id===id);
+    const groups=themes.map(([a,f,i,c,title])=>({
+      a,title,avatar:item('avatar:'+a), extras:[item('frame:'+f),item('icon:'+i),item('color:'+c)].filter(Boolean)
+    })).filter(t=>t.avatar);
+    if(!groups.length){root.hidden=true;return;}
+    root.innerHTML='<div class="drop-heading"><h2>Живые аватарки</h2><span>Новая коллекция</span></div><div class="drops">'+groups.map(({a,avatar,title})=>
+      `<article class="drop drop-${a}">
+        <button class="drop-art" data-preview="${a}" aria-label="Примерить ${esc(avatar.title)}">
+          <picture><source media="(prefers-reduced-motion: reduce)" srcset="/profile-art/${a}-still.svg"><img src="/avatars/${a}.svg" alt=""></picture>
+        </button>
+        <small>${title}</small><h3>${esc(avatar.title)}</h3>
+        <div class="drop-actions"><button data-order="${a}" ${avatar.equipped?'disabled':''}>${label(avatar)}</button>
+        ${shop2.payments||avatar.owned?'<button data-preview="'+a+'">Примерить</button>':''}</div>
+      </article>`).join('')+'</div>';
+    list.innerHTML='<h2>В том же стиле</h2><p class="mut">Рамки, значки и цвета имени продаются отдельно.</p><div class="drop-lines">'+groups.map(({a,avatar,extras,title})=>
+      `<section class="drop-line drop-${a}"><h3>${title}</h3>${extras.map(it=>
+        `<button data-slot="${it.slot}" data-item="${esc(it.id)}" aria-pressed="${tryOn?.it?.id===it.id}">
+          <span class="drop-sample">${it.slot==='frame'?Igr.avatarHTML({...user,avatar:avatar.image,frame:it.key},52):it.slot==='color'?'<b class="nc-'+it.key+'">Aa</b>':Igr.nameIconHTML(it.key)}</span>
+          <span><small>${esc(NOUN[it.slot])}</small><b>${esc(it.title)}</b></span>
+          <strong>${it.equipped?'Надето':it.owned?'Открыто':shop2.payments?fmt(it.rubles)+' ₽':'Примерить'}</strong>
+        </button>`).join('')}</section>`).join('')+'</div>';
+    if(first){
+      first=false;
+      const id=Number(new URLSearchParams(location.search).get('look'));
+      if(location.hash==='#shop')requestAnimationFrame(()=>{
+        if(groups.some(g=>g.a===id))select(id,false);
+        else tabs.scrollIntoView({block:'start'});
+      });
     }
-  });
-  root.onclick = e => {
-    const a = e.target.closest('a');
-    if (!a || a.matches('.fir') || e.metaKey || e.ctrlKey) return;
-    e.preventDefault();
-    choose(Number(a.dataset.look), true);
-  };
-  const tabs = document.getElementById('shopTabs');
-  function init() {
-    if (!tabs.children.length) return;
-    observer.disconnect();
-    name(user.name);
-    const n = sets.findIndex(s=>String(s[1])===new URLSearchParams(location.search).get('look'));
-    if (n>=0 && location.hash==='#shop') choose(n,true);
-    else if (location.hash==='#shop') root.scrollIntoView({block:'start'});
   }
-  const observer = new MutationObserver(init);
-  observer.observe(tabs,{childList:true});
-  init();
+  function select(n,order){
+    if(shopBusy)return;
+    const it=shop2.items.find(t=>t.id==='avatar:'+n);
+    if(!it)return;
+    tryOn={it,slot:'avatar'};
+    renderShop();
+    if(order&&(it.owned||shop2.payments)){
+      shopAct(it.owned?'equip':'pay').catch(err=>toast(err.message,'err'));
+    }else stage.scrollIntoView({block:'start'});
+  }
+  root.onclick=e=>{
+    const b=e.target.closest('button');
+    if(b)select(Number(b.dataset.preview||b.dataset.order),!!b.dataset.order);
+  };
+  list.addEventListener('click',e=>{
+    if(e.target.closest('[data-slot]'))requestAnimationFrame(()=>stage.scrollIntoView({block:'start'}));
+  });
+  tabs.addEventListener('click',e=>{
+    const b=e.target.closest('[data-cat]');
+    if(b&&b.dataset.cat!==shopCat)tryOn=null;
+  },true);
+  root.addEventListener('shoprender',paint);
+  paint();
 })();

@@ -30,7 +30,7 @@ export function communityTree({db, now, send, readJson, HttpError, currentUser, 
     if (req.method==='GET') return send(res,200,view(currentUser(req)?.id ?? null));
     const uid = requireUser(req).id;
     const {toy,branch} = await readJson(req) || {};
-    if (![toy,branch].every(n=>Number.isInteger(n)&&n>=0) || toy>=6 || branch>=48) throw new HttpError(400,'Выберите игрушку и ветку');
+    if (![toy,branch].every(n=>Number.isInteger(n)&&n>=0) || toy>=9 || branch>=48) throw new HttpError(400,'Выберите игрушку и ветку');
     db.exec('BEGIN IMMEDIATE');
     try {
       const b = balance(uid);

@@ -1,12 +1,12 @@
 Igr.initHeader();
 (() => {
   const el=id=>document.getElementById(id);
-  const toys=Array.from({length:6},(_,i)=>'/toy'+i+'.svg');
-  const names=['Рубиновый шар','Золотая звезда','Льдинка','Колокольчик','Аметист','Сердце'];
+  const toys=Array.from({length:9},(_,i)=>'/toy'+i+'.svg');
+  const names=['Рубиновый шар','Золотая звезда','Льдинка','Колокольчик','Аметист','Сердце','Пингвин','Пряник','Снегирь'];
   let toy=0, branch=0, busy=false, state, version=0;
   function option(parent,i,caption,title,change) {
     const btn=document.createElement('button');
-    btn.type='button';
+    btn.title=title;btn.type='button';
     if (parent==='toys') {const img=new Image();img.src=caption;img.alt='';btn.append(img);}
     else btn.textContent=caption;
     btn.setAttribute('aria-label',title);
@@ -18,7 +18,7 @@ Igr.initHeader();
     el(parent).append(btn);
     return btn;
   }
-  toys.forEach((icon,i)=>option('toys',i,icon,names[i],v=>toy=v));
+  toys.forEach((icon,i)=>option('toys',i,icon,names[i],v=>{toy=v;el("hang").textContent="Повесить · "+names[v];}));
   const branches=Array.from({length:48},(_,i)=>option('branches',i,'+','Ветка '+(i+1),v=>branch=v));
   pine(branches);
   function render(s) {

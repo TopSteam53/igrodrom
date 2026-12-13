@@ -312,7 +312,10 @@
     async banner(el, placement) {
       const blocks = config.yandex || {};
       const blockId = placement === 'home' ? blocks.homeBanner : placement === 'side' ? blocks.gameSide || blocks.banner : blocks.banner;
-      if (!blockId) return null;
+      const home = placement === 'home';
+      const state = value => { if (home) el.dataset.homeBannerState = value; };
+      if (!blockId) { state('missing-block'); return null; }
+      state('loading');
       const report = placement !== 'home' && gameTracking ? beginActivity('yandex', 'banner') : null;
       const renderTo = `yandex_rtb_${blockId}`;
       const container = document.createElement('div');
@@ -322,17 +325,35 @@
       window.yaContextCb = window.yaContextCb || [];
       const result = await loadScript('https://yandex.ru/ads/system/context.js', {}, BANNER_WAIT_MS)
         .then(() => settle((finish) => window.yaContextCb.push(() => {
-          if (!container.isConnected || !container.getClientRects().length) return finish(null);
+          if (!container.isConnected || !container.getClientRects().length) {
+            state('not-visible');
+            return finish(null);
+          }
+          state('requested');
           const params = {
             blockId,
             renderTo,
             ...(placement !== 'home' && gameTracking?.statId && { statId: gameTracking.statId }),
             onError: (data) => { if (data?.type === 'error') finish(null); },
-            onRender: (data) => finish(['direct', 'rtb'].includes(data?.product) ? 'banner' : null),
+            onRender: (data) => {
+              if (['direct','rtb'].includes(data?.product)) return finish('banner');
+              if (!home) return finish(null);
+              if (data?.isEmpty || data?.error) return finish('no_fill');
+              // Other formats can finish inserting their iframe after onRender.
+              requestAnimationFrame(() => {
+                if (container.querySelector('iframe, img, video')) finish('banner');
+              });
+            },
           };
-          if (report) window.Ya.Context.AdvManager.render(params, () => finish('no_fill'));
+          if (home || report) window.Ya.Context.AdvManager.render(params, () => finish('no_fill'));
           else window.Ya.Context.AdvManager.render(params);
         }), BANNER_WAIT_MS)).catch(() => null);
+      if (home && el.dataset.homeBannerState !== 'not-visible') {
+        const frame = container.querySelector('iframe');
+        const visible = frame && frame.getBoundingClientRect().height > 1;
+        if (!result && visible) { state('rendered'); return 'banner'; }
+        state(result === 'banner' ? 'rendered' : result || (el.dataset.homeBannerState === 'loading' ? 'sdk-unavailable' : 'unconfirmed'));
+      }
       report?.(result === 'banner' ? 'shown' : result || 'unconfirmed');
       return result === 'banner' ? result : null;
     },

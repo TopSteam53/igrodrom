@@ -2,13 +2,46 @@ import re,sys,os,time,subprocess,tempfile,json,shutil
 from pathlib import Path
 from urllib.request import urlopen
 files=['server/community-tree.js','public/tree.html','public/tree.js','public/tree.css','public/profile-art/aurora.svg','public/profile-art/aurora-still.svg']
-files+=['public/'+n for n in ['gamejam.js','gamejam.html','festival.css','pine.js','collection-v4.js']+[f'toy{i}.svg' for i in range(6)]]
-targets=['server/app.js','server/shop.js','public/app.js','public/index.html','public/account.html','public/game.html']
+files+=['public/'+n for n in ['gamejam.js','gamejam.html','festival.css','pine.js','collection-v4.js']+[f'toy{i}.svg' for i in range(9)]]
+files.append('public/boutique.css')
+targets=['public/ads.js','server/app.js','server/shop.js','public/app.js','public/index.html','public/account.html','public/game.html']
 def patch(path,s):
     def change(a,b):
         nonlocal s
         if s.count(a)!=1:raise ValueError(path+' '+a)
         s=s.replace(a,b)
+    if path=='public/ads.js':
+        if 'homeBannerState' in s:return s
+        change("if (!blockId) return null;\n      const report = placement", """const home = placement === 'home';
+      const state = value => { if (home) el.dataset.homeBannerState = value; };
+      if (!blockId) { state('missing-block'); return null; }
+      state('loading');
+      const report = placement""")
+        change("if (!container.isConnected || !container.getClientRects().length) return finish(null);", """if (!container.isConnected || !container.getClientRects().length) {
+            state('not-visible');
+            return finish(null);
+          }
+          state('requested');""")
+        change("""onRender: (data) => finish(['direct', 'rtb'].includes(data?.product) ? 'banner' : null),""","""onRender: (data) => {
+              if (['direct','rtb'].includes(data?.product)) return finish('banner');
+              if (!home) return finish(null);
+              if (data?.isEmpty || data?.error) return finish('no_fill');
+              // Other formats can finish inserting their iframe after onRender.
+              requestAnimationFrame(() => {
+                if (container.querySelector('iframe, img, video')) finish('banner');
+              });
+            },""")
+        change("""if (report) window.Ya.Context.AdvManager.render(params, () => finish('no_fill'));
+          else window.Ya.Context.AdvManager.render(params);""","""if (home || report) window.Ya.Context.AdvManager.render(params, () => finish('no_fill'));
+          else window.Ya.Context.AdvManager.render(params);""")
+        change("""report?.(result === 'banner' ? 'shown' : result || 'unconfirmed');""","""if (home && el.dataset.homeBannerState !== 'not-visible') {
+        const frame = container.querySelector('iframe');
+        const visible = frame && frame.getBoundingClientRect().height > 1;
+        if (!result && visible) { state('rendered'); return 'banner'; }
+        state(result === 'banner' ? 'rendered' : result || (el.dataset.homeBannerState === 'loading' ? 'sdk-unavailable' : 'unconfirmed'));
+      }
+      report?.(result === 'banner' ? 'shown' : result || 'unconfirmed');""")
+        return s
     if path=='server/app.js' and 'import {communityTree}' in s:return s
     if path=='server/shop.js' and 'frame:aurora' in s:return s
     if path=='public/app.js' and 'aurora.svg' in s:return s
@@ -35,9 +68,29 @@ const FRAME_IDS = ''')
             s=s[:pos]+link+s[pos:]
             change('</head>','<link rel="stylesheet" href="/tree.css">\n</head>')
         s=s.replace('src="app.js"','src="app.js?v=fir5"')
-        s=re.sub(r'collection-v4\.js(?:\?v=fir5)?"','collection-v4.js?v=6"',s)
+        s=re.sub(r'collection-v4\.js(?:\?v=(?:fir5|6))?"','collection-v4.js?v=7"',s)
         if path=='public/account.html':
+            if 'boutique.css' not in s:
+                change('</head>','<link rel="stylesheet" href="/boutique.css">\n</head>')
+                change('const tierText = (it) => ', "const tierText = (it) => it.id==='frame:aurora' ? 'За ёлку' : ")
+                change('Досмотрено ${it.views} из ${it.viewsNeeded}. Предмет откроется после всех просмотров.', 'Или откройте за рекламу · ${it.views} из ${it.viewsNeeded} просмотров')
             s=s.replace('Витрина и подарки','Витрина').replace("'gifts','Подарки'","'gifts','Образы'").replace('Подарки под ёлкой','Образы профиля')
+        if path=='public/index.html' and 'ads.js?v=home7' not in s:
+            change('src="ads.js?v=rsya-only-1"' if 'src="ads.js?v=rsya-only-1"' in s else 'src="ads.js"','src="ads.js?v=home7"')
+            change("void IgrAds.banner(ad, 'home');","""void IgrAds.banner(ad, 'home').then(() => {
+    if (ad.dataset.homeBannerState === 'not-visible') {
+      homeAdStarted = false;
+      if (!ad.classList.contains('catalog-ad-filtered') && !document.hidden) {
+        const retry = () => {
+          if (!ad.classList.contains('catalog-ad-filtered')) updateHomeAd(true);
+        };
+        if (!ad.dataset.visibilityRetry) {
+          ad.dataset.visibilityRetry = '1';
+          requestAnimationFrame(retry);
+        }
+      }
+    }
+  });""")
         if path=='public/index.html' and '/festival.css' not in s:
             change('src="gamejam.js"','src="gamejam.js?v=6"')
             change('</head>','<link rel="stylesheet" href="/festival.css">\n</head>')
@@ -58,7 +111,7 @@ def deploy(rev):
     check(current and shutil.disk_usage('/').free>512*1024**2,'Проверьте app и свободное место')
     def get(route):
         return run('curl','-fsS','--max-time','10','--retry','5','--retry-delay','2','--retry-all-errors','https://playgamely.ru/'+route)
-    if 'festival.css' in get('') and 'pine.js' in get('tree') and 'toys' in json.loads(get('api/tree')):
+    if 'boutique.css' in get('account') and 'festival.css' in get('') and 'pine.js' in get('tree') and 'toys' in json.loads(get('api/tree')):
         print('Уже установлено');return
     cfg=json.loads(get('api/config'))
     old=run('docker','inspect','-f','{{.Image}}',current)
@@ -95,7 +148,7 @@ def deploy(rev):
       node --check public/pine.js
       node --check public/gamejam.js
       grep -q festivalPlayers public/gamejam.html
-      grep -q 'collection-v4.js?v=6' public/index.html
+      grep -q 'collection-v4.js?v=7' public/index.html
       node server/index.js >/tmp/probe.log 2>&1 & pid=$!
       trap 'kill $pid 2>/dev/null || true' EXIT
       for i in $(seq 1 30); do
@@ -124,6 +177,7 @@ def deploy(rev):
     try:
         run(*after,*up)
         check(json.loads(get('healthz'))['ok'],'Запуск')
+        check('boutique.css' in get('account') and 'homeBannerState' in get('ads.js?v=home7'),'Витрина и РСЯ')
         check('festivalPlayers' in get('gamejam') and 'pine.js' in get('tree'),'Витрина')
         check('toys' in json.loads(get('api/tree')) and 'branches' in get('tree'),'Ёлка')
         check('fir-nav' in get('') and 'fir-nav' in get('account'),'Навигация')
