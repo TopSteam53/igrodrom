@@ -29,6 +29,7 @@
     <button data-tab="games" class="on">Мои игры</button>
     <button data-tab="stats">Статистика</button>
     <button data-tab="payouts">Доходы и выплаты</button>
+    <a class="btn sm" href="/account#shop" style="white-space:nowrap;align-self:center">✦ Подарки</a>
     <button data-tab="studio">Студия</button>
     <button class="hidden" id="jamCabTab" data-tab="gamejam">Геймджем</button>
     <button data-tab="new" class="cab-new">+ Добавить игру</button>
@@ -73,6 +74,7 @@
     <div class="panel">
       <div class="stats-head">
         <h2>Доходы и выплаты</h2>
+        <button type="button" class="btn sm" id="refreshIncome">Обновить</button>
         <input id="payoutMonth" type="month" aria-label="Расчётный месяц">
       </div>
       <p class="mut" id="payoutStatementStatus" role="status"></p>
@@ -230,29 +232,43 @@ async function loadPayoutStatement() {
     if (attempt !== payoutRequest) return;
     monthInput.max = today.slice(0, 7);
     monthInput.value = month;
-    status.textContent = statement ? `Месяц закрыт ${date(statement.closedAt)}. Доля автора — ${statement.authorPercent}%.`
-      : 'Месяц ещё не закрыт. Начисления появятся после закрытия.';
-    if (!statement) return;
+    if (!statement) {
+      status.textContent = 'За этот месяц пока нет отчёта РСЯ. Доход появится после загрузки отчёта площадкой.';
+      return;
+    }
+    const preview = statement.preliminary;
+    const through = statement.through ? statement.through.split('-').reverse().join('.') : month;
+    const updated = new Date(statement.updatedAt).toLocaleString('ru-RU', {timeZone: 'Europe/Moscow', day:'numeric', month:'short', hour:'2-digit',minute:'2-digit'});
+    status.textContent = preview
+      ? `Предварительный доход по ${through} включительно. Ваша доля — ${statement.authorPercent}%. Обновлено ${updated} мск. До закрытия месяца сумма может измениться.`
+      : `Месяц закрыт ${date(statement.closedAt)}. Доля автора — ${statement.authorPercent}%.`;
     const state = statement.paidOn ? `Выплачено ${statement.paidOn.split('-').reverse().join('.')}`
       : statement.due > 0 ? 'К выплате' : 'Нет начислений';
-    content.innerHTML = `
+    content.innerHTML = preview ? `
+      <div class="kpis">
+        <div class="kpi"><span>Предварительный доход</span><b style="color:var(--pg-link)">${formatPayout(statement.due)}</b></div>
+        <div class="kpi"><span>Показы РСЯ</span><b>${fmt(statement.games.reduce((sum,g)=>sum+g.shows,0))}</b></div>
+        <div class="kpi"><span>Игр в отчёте</span><b>${statement.games.length}</b></div>
+      </div>` : `
       <div class="kpis">
         <div class="kpi"><span>Начислено</span><b>${formatPayout(statement.due)}</b></div>
         <div class="kpi"><span>Выплачено</span><b>${formatPayout(statement.paid)}</b></div>
         <div class="kpi"><span>Статус</span><b>${esc(state)}</b></div>
-      </div>
+      </div>`;
+    content.insertAdjacentHTML('beforeend', `
       ${statement.incomplete ? '<p class="mut">Часть суммы в отчёте указана только по автору.</p>' : ''}
       ${statement.games.length ? `<div class="table-panel" tabindex="0" role="region" aria-label="Начисления по играм">
         <table class="tbl"><thead><tr><th scope="col">Игра</th><th scope="col" class="n">Показы РСЯ</th>
-          <th scope="col" class="n">Доход игры</th><th scope="col" class="n">Ваше начисление</th></tr></thead>
+          <th scope="col" class="n">Доход игры</th><th scope="col" class="n">${preview ? 'Ваша доля (предв.)' : 'Ваше начисление'}</th></tr></thead>
           <tbody>${statement.games.map((game) => `<tr><td>${esc(game.title)}</td><td class="n">${fmt(game.shows)}</td>
             <td class="n">${formatPayout(game.revenue)}</td><td class="n">${formatPayout(game.due)}</td></tr>`).join('')}</tbody></table>
-      </div>` : '<p class="mut">В отчёте нет разбивки по вашим играм.</p>'}`;
+      </div>` : '<p class="mut">В отчёте нет разбивки по вашим играм.</p>'}`);
   } catch (error) {
     if (attempt === payoutRequest) status.textContent = error.message || 'Не удалось загрузить начисления.';
   }
 }
 $('payoutMonth').onchange = loadPayoutStatement;
+$('refreshIncome').onclick = loadPayoutStatement;
 
 function showPayoutDetails({ available, details }, message) {
   $('payoutForm').classList.toggle('hidden', !available);
@@ -729,6 +745,7 @@ function show(user) {
     $('jamCabTab').classList.remove('hidden');
     if (!location.hash && new URLSearchParams(location.search).get('gamejam') === '1') openTab('gamejam');
   });
+  if (location.hash === '#payouts') openTab('payouts');
   loadMine();
   loadStudio();
 }

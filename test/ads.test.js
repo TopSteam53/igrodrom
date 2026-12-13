@@ -423,7 +423,14 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
     [[first, 60, 2011, 1408], [second, 30, 1000, 700], [third, null, null, null]]);
   assert.equal(card(loaded, other.user.id).revenue, null);
   assert.deepEqual(card(loaded, other.user.id).games.map((game) => game.title), ['Игра одноимённого автора']);
-  assert.equal((await (await get(mySettlement + october, dev)).json()).statement, null);
+  const draft = await (await get(mySettlement + october, dev)).json();
+  assert.equal(draft.statement.preliminary, true);
+  assert.equal(draft.statement.through, '2026-10-31');
+  assert.equal(draft.statement.due, 2108);
+  assert.equal(draft.statement.games.length, 2);
+  const isolated = await (await get(mySettlement + october + '&authorId=' + user.id, other.headers)).json();
+  assert.deepEqual([isolated.statement.due, isolated.statement.games], [0, []]);
+  assert.equal((await (await get(mySettlement + '?month=2026-09', dev)).json()).statement, null);
   assert.ok(!JSON.stringify(loaded).includes('79991234567'));
 
   treeError = true;
@@ -439,7 +446,11 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
   assert.equal((await post(endpoint + '/paid' + october, { authorId: user.id, paidOn: '2026-11-25' }, owner)).status, 409);
   assert.equal((await post(endpoint + '/close' + october, { revision: 999 }, owner)).status, 409);
   assert.equal((await post(endpoint + '/close' + october, { revision: loaded.revision }, owner)).status, 200);
-  const ownMonth = await (await get(mySettlement, dev)).json();
+  const latest = await (await get(mySettlement, dev)).json();
+  assert.equal(latest.month, '2026-11');
+  assert.equal(latest.statement.preliminary, true);
+  const ownMonth = await (await get(mySettlement + october, dev)).json();
+  assert.equal(ownMonth.statement.preliminary, false);
   assert.equal(ownMonth.month, '2026-10');
   assert.deepEqual(ownMonth.statement.games, [
     { title: 'Первая игра', shows: 60, revenue: 2011, due: 1408 },
@@ -448,7 +459,7 @@ test('отчёт РСЯ, доля авторов, закрытие месяца 
   assert.deepEqual([ownMonth.statement.due, ownMonth.statement.paid, ownMonth.statement.paidOn], [2108, 0, null]);
   const otherMonth = await (await get(mySettlement + october + '&authorId=' + user.id, other.headers)).json();
   assert.deepEqual([otherMonth.statement.due, otherMonth.statement.games], [0, []]);
-  assert.equal((await (await get(mySettlement + '?month=2026-11', dev)).json()).statement, null);
+  assert.equal(latest.statement.through, '2026-11-26');
   assert.equal((await post(endpoint + '/import' + october, {}, owner)).status, 409);
   assert.equal((await post(endpoint + '/paid' + october, { authorId: user.id, paidOn: '2026-11-30' }, owner)).status, 400);
   const paid = (paidOn) => post(endpoint + '/paid' + october, { authorId: user.id, paidOn }, owner).then((result) => result.json());

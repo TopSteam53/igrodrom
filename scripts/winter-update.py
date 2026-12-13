@@ -59,7 +59,71 @@ gifts="""const giftIds = new Set(['frame:starfall','frame:magma-crown','frame:su
 const giftItems = () => shop2.items.filter(i=>giftIds.has(i.id));
 let shopCat = 'gifts';"""
 pages=['game','account','index','admin','gamejam']
+def patch_income(folder):
+    server=folder.parent/'server'/'game-ad-settlement.js'
+    cabinet=folder/'cabinet.html'
+    code=server.read_text()
+    if 'preliminary: row.closed_at' not in code:
+        start=code.index('  function myStatement(')
+        end=code.index('  function myPayoutDetails(',start)
+        block=code[start:end]
+        for anchor in ('requireDeveloper(req)', 'game.authorId === id', 'author.id === id', 'q.lastClosed.get()?.month','row?.closed_at == null','closedAt: row.closed_at'):
+            if anchor not in block: raise ValueError('Не совпадает версия расчёта: '+anchor)
+        block=block.replace('q.lastClosed.get()?.month', 'q.latestReport.get()?.month')
+        block=block.replace('row?.closed_at == null','!row')
+        block=block.replace('closedAt: row.closed_at', 'preliminary: row.closed_at == null, through: snapshot.through, updatedAt: row.updated_at,\n      closedAt: row.closed_at')
+        code=code[:start]+block+code[end:]
+        code=code.replace('  const q = {', "  const q = {\n    latestReport: db.prepare('SELECT month FROM game_ad_settlements ORDER BY month DESC LIMIT 1'),",1)
+        if 'latestReport: db.prepare' not in code:raise ValueError('Нет списка запросов')
+        server.write_text(code)
+    server.chmod(0o644)
+    s=cabinet.read_text()
+    if 'id="refreshIncome"' in s:return
+    def change(old,new):
+        nonlocal s
+        if s.count(old)!=1:raise ValueError('Кабинет: '+old[:46])
+        s=s.replace(old,new)
+    change('<button data-tab="studio">','<a class="btn sm" href="/account#shop" style="white-space:nowrap;align-self:center">✦ Подарки</a>\n    <button data-tab="studio">')
+    change('<input id="payoutMonth"', '<button type="button" class="btn sm" id="refreshIncome">Обновить</button>\n        <input id="payoutMonth"')
+    a=s.index('    status.textContent = statement ?')
+    b=s.index('      ${statement.incomplete',a)
+    s=s[:a]+"""    if (!statement) {
+      status.textContent = 'За этот месяц пока нет отчёта РСЯ. Доход появится после загрузки отчёта площадкой.';
+      return;
+    }
+    const preview = statement.preliminary;
+    const through = statement.through ? statement.through.split('-').reverse().join('.') : month;
+    const updated = new Date(statement.updatedAt).toLocaleString('ru-RU', {timeZone: 'Europe/Moscow', day:'numeric', month:'short', hour:'2-digit',minute:'2-digit'});
+    status.textContent = preview
+      ? `Предварительный доход по ${through} включительно. Ваша доля — ${statement.authorPercent}%. Обновлено ${updated} мск. До закрытия месяца сумма может измениться.`
+      : `Месяц закрыт ${date(statement.closedAt)}. Доля автора — ${statement.authorPercent}%.`;
+    const state = statement.paidOn ? `Выплачено ${statement.paidOn.split('-').reverse().join('.')}`
+      : statement.due > 0 ? 'К выплате' : 'Нет начислений';
+    content.innerHTML = preview ? `
+      <div class="kpis">
+        <div class="kpi"><span>Предварительный доход</span><b style="color:var(--pg-link)">${formatPayout(statement.due)}</b></div>
+        <div class="kpi"><span>Показы РСЯ</span><b>${fmt(statement.games.reduce((sum,g)=>sum+g.shows,0))}</b></div>
+        <div class="kpi"><span>Игр в отчёте</span><b>${statement.games.length}</b></div>
+      </div>` : `
+      <div class="kpis">
+        <div class="kpi"><span>Начислено</span><b>${formatPayout(statement.due)}</b></div>
+        <div class="kpi"><span>Выплачено</span><b>${formatPayout(statement.paid)}</b></div>
+        <div class="kpi"><span>Статус</span><b>${esc(state)}</b></div>
+      </div>`;
+    content.insertAdjacentHTML('beforeend', `
+"""+s[b:]
+    change("В отчёте нет разбивки по вашим играм.</p>'}`;", "В отчёте нет разбивки по вашим играм.</p>'}`);")
+    change('>Ваше начисление</th>',">${preview ? 'Ваша доля (предв.)' : 'Ваше начисление'}</th>")
+    change("$('payoutMonth').onchange = loadPayoutStatement;", """$('payoutMonth').onchange = loadPayoutStatement;
+$('refreshIncome').onclick = loadPayoutStatement;""")
+    change("  loadMine();\n  loadStudio();", """  if (location.hash === '#payouts') openTab('payouts');
+  loadMine();
+  loadStudio();""")
+    cabinet.write_text(s)
+    cabinet.chmod(0o644)
+
 def patch(folder):
+    patch_income(folder)
     logo=re.search(r'<a class="logo pg-logo"[^>]*>.*?</a>',(folder/'account.html').read_text(),re.S)[0]
     (folder/'winter-portal-v3.css').write_text(css)
     (folder/'winter-portal-v3.css').chmod(0o644)
@@ -158,9 +222,14 @@ def deploy(contest):
         d.chmod(0o755)
         for page in pages:
             run('docker','cp',current+':/app/public/'+page+'.html',str(d/(page+'.html')))
+        srv=root/'server'
+        srv.mkdir()
+        srv.chmod(0o755)
+        run('docker','cp',current+':/app/server/game-ad-settlement.js',str(srv/'game-ad-settlement.js'))
+        run('docker','cp',current+':/app/public/cabinet.html',str(d/'cabinet.html'))
         patch(d)
         for f in d.glob('*.html'):f.chmod(0o644)
-        (root/'Dockerfile').write_text('FROM '+tag+'-previous\nCOPY public /app/public\n')
+        (root/'Dockerfile').write_text('FROM '+tag+'-previous\nCOPY public /app/public\nCOPY server /app/server\n')
         run('docker','build','-q','-t',tag,str(root))
     run('docker','run','--rm','--network','none','-e','GAMEJAM_ENABLED='+('1' if contest else '0'),'--entrypoint','sh',tag,'-ec',"""
       unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
@@ -168,6 +237,7 @@ def deploy(contest):
       trap 'kill $pid 2>/dev/null || true' EXIT
       for i in $(seq 1 30); do
         if wget -qO /tmp/check http://127.0.0.1:3000/healthz 2>/dev/null; then
+          grep -q refreshIncome public/cabinet.html
           for route in / /account /admin /game.html /gamejam; do
             if [ "$route" = /game.html ]; then grep -q pg-winter-v3 public/game.html; continue; fi
             wget -qO /tmp/page http://127.0.0.1:3000$route
@@ -209,6 +279,7 @@ def deploy(contest):
         for route in ['','game/murmerzh','admin','account','gamejam']:
             check('pg-winter-v3' in get(route),'Ошибка страницы '+route)
         check('.pg-tree' in get('winter-portal-v3.css'),'Не загрузились стили')
+        check('refreshIncome' in get('cabinet'),'Кабинет не обновлён')
         cfg=json.loads(get('api/config'))
         check(cfg['ads']['provider']=='yandex' and len([v for v in cfg['ads']['yandex'].values() if v])>=8,'Ошибка РСЯ')
         if contest:

@@ -34,7 +34,7 @@ export function createGameAdSettlement({
       FROM users u LEFT JOIN developer_applications d ON d.user_id = u.id
       WHERE u.email <> ? AND (d.status = 'approved' OR EXISTS (SELECT 1 FROM games g WHERE g.author_id = u.id))`),
     get: db.prepare('SELECT * FROM game_ad_settlements WHERE month = ?'),
-    lastClosed: db.prepare('SELECT month FROM game_ad_settlements WHERE closed_at IS NOT NULL ORDER BY month DESC LIMIT 1'),
+    latestReport: db.prepare('SELECT month FROM game_ad_settlements ORDER BY month DESC LIMIT 1'),
     import: db.prepare(`INSERT INTO game_ad_settlements (month, revision, updated_at, snapshot) VALUES (?, 1, ?, ?)
       ON CONFLICT(month) DO UPDATE SET revision = revision + 1, updated_at = excluded.updated_at, snapshot = excluded.snapshot
       WHERE closed_at IS NULL`),
@@ -118,15 +118,16 @@ export function createGameAdSettlement({
 
   function myStatement(req, res, url) {
     const { id } = requireDeveloper(req);
-    const { month, today } = getMonth(url, q.lastClosed.get()?.month);
+    const { month, today } = getMonth(url, q.latestReport.get()?.month);
     const row = q.get.get(month);
-    if (row?.closed_at == null) return send(res, 200, { month, today, statement: null });
+    if (!row) return send(res, 200, { month, today, statement: null });
     const snapshot = JSON.parse(row.snapshot);
     const due = snapshot.authors.find((author) => author.id === id)?.due ?? 0;
     const games = snapshot.games.filter((game) => game.authorId === id && !game.siteGame)
       .map(({ title, shows, revenue, due }) => ({ title, shows, revenue, due }));
     const payment = q.payment.get(month, id);
     send(res, 200, { month, today, statement: {
+      preliminary: row.closed_at == null, through: snapshot.through, updatedAt: row.updated_at,
       closedAt: row.closed_at, authorPercent: snapshot.authorPercent ?? AUTHOR_PERCENT,
       due, games, paid: payment?.amount ?? 0, paidOn: payment?.paid_on ?? null,
       incomplete: games.reduce((sum, game) => sum + game.due, 0) < due,
