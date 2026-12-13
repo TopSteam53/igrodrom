@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="playgamely-layout.css">
 <link rel="stylesheet" href="portal-design.css">
 <link rel="stylesheet" href="admin-layout.css">
+<link id="pg-winter-v3" rel="stylesheet" href="/winter-portal-v3.css">
 </head>
 <body class="pg-page pg-admin-page">
 <header class="top pg-header"><div class="w top-in">
@@ -616,6 +617,7 @@ function renderGameSettlement(data) {
     : configured ? 'Отчёт за этот месяц ещё не загружен.' : 'Ключ статистики РСЯ и игровые блоки настраиваются на сервере.';
   $('gameSettlementStatus').textContent = `${state} ${split}`;
   $('gameSettlementImport').disabled = !configured || !!closedAt;
+  if (!configured && !closedAt) $('gameSettlementStatus').textContent += ' Загрузка недоступна. Проверьте токен статистики РСЯ и настройки рекламных блоков на сервере.';
   $('gameSettlementClose').hidden = !data.canClose;
   $('gameSettlementClose').disabled = false;
   $('gameSettlementReport').hidden = !report;

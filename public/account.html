@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="playgamely-layout.css">
 <link rel="stylesheet" href="portal-design.css">
+<link id="pg-winter-v3" rel="stylesheet" href="/winter-portal-v3.css">
 </head>
 <body class="pg-page pg-secondary-page">
 <header class="top pg-header"><div class="w top-in">
@@ -445,7 +446,9 @@ async function checkOrder() {
 // на вас в «примерочной» наверху (на телефоне — в полосе внизу), там же кнопка «Купить» или «Надеть».
 // «Без рамки», «Обычный», «Без значка» снимают надетое.
 let shop2 = null;
-let shopCat = 'frame';
+const giftIds = new Set(['frame:starfall','frame:magma-crown','frame:surf','icon:ember','icon:sea-drop','icon:crescent-moon','color:lagoon','color:moon-silk','color:sunset-heat','avatar:34','avatar:35','avatar:36']);
+const giftItems = () => shop2.items.filter(i=>giftIds.has(i.id));
+let shopCat = 'gifts';
 let shopBusy = false;
 let shopView = null;
 let tryOn = null; // { slot, it } — что примеряется (it = null — «без …»); null — как сейчас
@@ -457,6 +460,7 @@ const TIER_M = { common: 'Обычный', rare: 'Редкий', epic: 'Эпич
 const LOCK_SVG = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="9" width="12" height="9" rx="2" fill="currentColor"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const tierText = (it) => (it.slot === 'icon' || it.slot === 'color' ? TIER_M : TIER_F)[it.tier];
 const CATS = [
+  ['gifts','Подарки','Коллекция для профиля'],
   ['frame', 'Рамки', 'Вокруг аватарки: в шапке сайта, в профиле, в отзывах и таблицах рекордов.'],
   ['avatar', 'Аватарки', 'Купленные можно сменять когда угодно. Бесплатные — в профиле: нажмите на свою аватарку.'],
   ['icon', 'Значки', 'Маленькая анимация перед именем — в отзывах, рекордах и турнире.'],
@@ -562,6 +566,10 @@ function renderStage() {
   if (tryOn) bar.innerHTML = `${avatarHTML(look, 52)}<div class="bar-mid">${nameHTML(look, 'b')}<span class="mut">${tryOn.it ? esc(tryOn.it.title) : esc(NONE[tryOn.slot])}</span></div><div class="stage-acts">${stageActions(true)}</div>`;
 }
 function renderList() {
+  if (shopCat === 'gifts') {
+    $('shopList').innerHTML = '<h3 class="shop-sub">Подарки под ёлкой</h3><p class="mut shop-about">Выберите предмет, чтобы примерить его и узнать условия получения.</p><div class="shop-grid">'+giftItems().map(it=>itemTile(it.slot,it)).join('')+'</div>';
+    return;
+  }
   const [, , about] = CATS.find(([c]) => c === shopCat);
   if (shopCat === 'badge') {
     $('shopList').innerHTML = `<p class="mut shop-about">${esc(about)}</p><div class="badge-pick">${shop2.badges.length
@@ -585,7 +593,7 @@ function renderList() {
 function renderShop() {
   if (!shop2 || !user) return;
   $('shopTabs').innerHTML = CATS.map(([c, label]) => {
-    const n = c === 'badge' ? shop2.badges.length : shop2.items.filter((i) => i.slot === c).length;
+    const n = c === 'gifts' ? giftItems().length : c === 'badge' ? shop2.badges.length : shop2.items.filter((i) => i.slot === c).length;
     return `<button type="button" role="tab" class="shop-tab" data-cat="${c}" aria-selected="${c === shopCat}">${label}<span class="n">${n}</span></button>`;
   }).join('');
   renderStage();
