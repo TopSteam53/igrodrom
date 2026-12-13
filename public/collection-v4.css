@@ -1,0 +1,68 @@
+:root:not([data-theme=light]) body.pg-page {
+  --paper:#101116;--panel:#202127;--panel-hover:#292a32;--key-line:#34353d;
+  --line:#2b2c35;--ink:#faf9ff;--ink-2:#b7b5c6;--pg-accent:#bdff60;--a:#bdff60;
+}
+.pg-page .pg-header .top-in :is(.search input,.btn,.theme-btn){border-radius:13px}
+.pg-header .pg-logo{position:relative}
+.pg-header .pg-logo .pg-santa{position:absolute;top:-.87em;left:-.57em;width:1.55em;height:1.3em;transform:rotate(-18deg);pointer-events:none}
+.pg-header .pg-nav{flex-shrink:0}
+.pg-header .pg-nav a:first-child{color:var(--pg-accent)}
+.pg-header .pg-nav a[href="/gamejam"]:not(#gameJamNav)::before{content:"✦ ";color:#ae80ff}
+@media(min-width:861px){
+  .pg-page .adm-nav{top:var(--pg-header-offset,92px);max-height:calc(100dvh - var(--pg-header-offset,92px));overflow:auto}
+  .pg-page .pg-header .search{flex-basis:385px;min-width:120px}
+}
+:is(.game-playing,.game-fs) .pg-snowfall{display:none}
+#homeAdBanner:not(.hidden,.catalog-ad-filtered){margin:20px auto 0;position:relative;z-index:9;background:var(--paper)}
+#pgCollection[hidden],#shopList [data-item][hidden],body:has(#homeAdBanner.catalog-ad-filtered) #pgCollection{display:none}
+#pgCollection,#shopStage,#shopTabs{scroll-margin-top:var(--pg-header-offset,124px)}
+#pgCollection{
+  display:grid;grid-template-columns:22% 1fr 46%;gap:2%;align-items:center;
+  margin:22px 0 26px;isolation:isolate;position:relative;
+}
+#pgCollection .fir{display:block;position:relative;background:radial-gradient(ellipse,#2ec99e38,transparent 70%)}
+.fir img{width:100%;height:clamp(185px,18vw,253px);display:block}
+.pg-intro small{color:var(--pg-accent,#bdff60);font:800 11px var(--text);letter-spacing:.14em;text-transform:uppercase}
+#pgCollection h2{font-size:clamp(26px,3vw,43px);line-height:1.04;letter-spacing:-.055em;margin:10px 0 22px;max-width:9em;text-wrap:balance}
+.pg-intro a{font-size:15px;color:#121816;background:#bdff60;display:inline-block;font-weight:800;border-radius:14px;padding:12px 19px;text-decoration:none}
+.pg-sets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.pg-look{
+  --t:#bf99ff;--glow:#6921d6;--deep:#241947;
+  display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;
+  min-width:0;aspect-ratio:.88;border-radius:18px;text-decoration:none!important;
+  background:radial-gradient(ellipse at 62% 48%,color-mix(in srgb,var(--glow) 50%,transparent),transparent 66%),
+    linear-gradient(140deg,#141422 10%,var(--deep));border:1px solid #ffffff14;
+  transition:transform .2s,border-color .2s;color:var(--t);
+}
+.pg-look:nth-child(2){--t:#ffb17e;--glow:#ff431f;--deep:#56152a}
+.pg-look:nth-child(3){--t:#75fffa;--glow:#007dff;--deep:#063d69}
+.pg-look:hover,.pg-look:focus-visible,.pg-look[aria-current=true]{border-color:var(--t);transform:translateY(-4px)}
+.pg-mask{width:65%;aspect-ratio:1;position:relative;filter:drop-shadow(0 0 14px var(--glow))}
+.pg-mask picture{position:absolute;inset:8%}
+.pg-mask picture+picture{inset:0}
+.pg-look img{display:block;width:100%;height:100%}
+.pg-sign{display:flex;align-items:center;justify-content:center;gap:.35em;font-size:clamp(12px,1.28vw,18px);max-width:93%}
+.pg-sign picture{width:1.12em;flex:none}
+.pg-sign b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:850}
+.pg-look small{font-size:clamp(8px,.64vw,10px);letter-spacing:.12em;color:var(--t);text-transform:uppercase;font-weight:800;text-align:center}
+#shopStage{position:relative;top:auto;z-index:1;margin-bottom:16px}
+#shopList .item-new{display:none}
+#shopList .shop-grid{gap:14px}
+#shopList .shop-sub{margin-block:18px 12px}
+#shopList .shop-grid:has([hidden]){grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:950px){
+  #pgCollection{grid-template-columns:33% 1fr;gap:14px;max-width:590px;margin-inline:auto}
+  .pg-sets{grid-column:1/-1}
+  .fir img{height:auto}
+  #pgCollection h2{margin:7px 0 12px;max-width:none}
+  .pg-intro a{font-size:13px;padding:9px 14px}
+}
+@media(max-width:560px){
+  .pg-sets{gap:5px}.pg-look{border-radius:13px;aspect-ratio:auto;padding:10px 1px;gap:4px}
+  .pg-look small{letter-spacing:.025em;font-size:clamp(7px,1.95vw,9px)}
+  .pg-mask{width:79%}.pg-sign{font-size:11px}
+  .pg-intro small{font-size:9px}.pg-intro a{padding:7px 10px}
+  #pgCollection h2{font-size:22px}
+  #shopList .shop-grid:has([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){.pg-look{transition:none}.pg-look:hover,.pg-look[aria-current=true]{transform:none}}

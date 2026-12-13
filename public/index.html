@@ -16,6 +16,8 @@
 <link rel="stylesheet" href="festive.css">
 <script defer src="winter.js"></script>
 <link id="pg-winter-v3" rel="stylesheet" href="/winter-portal-v3.css">
+<link rel="stylesheet" href="/collection-v4.css">
+<script defer src="/collection-v4.js"></script>
 </head>
 <body class="home-page">
 <header class="top home-header"><div class="w top-in">
@@ -71,19 +73,9 @@
     </div>
   </div>
 
-  <a class="pg-tree" href="/account#shop" hidden>
-<svg viewBox="0 0 166 144" aria-hidden="true">
-<ellipse cx="81" cy="134" rx="80" ry="8" fill="#a4eae0" opacity=".27"/>
-<path d="M73 110h16v24H73z" fill="#985335"/>
-<path d="M81 41 23 121Q79 137 139 121Z" fill="#086858"/>
-<path d="M81 38 32 101Q81 121 130 101Z" fill="#159477"/>
-<path d="M81 25 43 78Q84 96 119 78Z" fill="#24b388"/>
-<path d="M81 14 54 55Q84 69 108 55Z" fill="#57d59c"/>
-<path d="M55 54Q81 67 107 54M44 78Q81 95 118 78M33 101Q81 121 129 101" fill="none" stroke="#dffcf6" stroke-width="4" stroke-linecap="round"/>
-<path fill="#ffdd64" d="m81 2 5 10 11 1-8 8 2 11-10-6-10 6 2-11-8-8 11-1z"/>
-<path d="M64 44q10 10 33 2M54 67q25 16 55-1M43 93q36 14 73-5" stroke="#ffe595" fill="none" stroke-width="2"/>
-<circle cx="76" cy="49" r="4" fill="#ffdf65"/><circle cx="95" cy="47" r="4" fill="#ff5268"/><circle cx="63" cy="72" r="4" fill="#c7baff"/><circle cx="94" cy="73" r="4" fill="#ffdf65"/><circle cx="82" cy="97" r="4" fill="#ff5268"/><circle cx="53" cy="96" r="4" fill="#c7baff"/><circle cx="110" cy="91" r="4" fill="#ffdf65"/><g transform="translate(10,105)"><rect width="42" height="30" rx="4" fill="#ff5268"/><path d="M0 8H42M21 0V30M21 0C0-11 19-17 21 0C25-17 43-11 21 0" stroke="#ffdc73" stroke-width="4" fill="none"/></g><g transform="translate(112,105)"><rect width="42" height="30" rx="4" fill="#9673f3"/><path d="M0 8H42M21 0V30M21 0C0-11 19-17 21 0C25-17 43-11 21 0" stroke="#ffdc73" stroke-width="4" fill="none"/></g></svg><span><strong>Подарки под ёлкой</strong><small>Новогодняя коллекция для профиля</small></span><b>В витрину →</b></a>
-<script>{const d=new Date();document.querySelector('.pg-tree').hidden=!(d.getMonth()===11||(d.getMonth()===0&&d.getDate()<=14))}</script><section class="sec home-catalog" id="all">
+  <aside class="ad-banner catalog-ad hidden" id="homeAdBanner" aria-label="Реклама"></aside>
+  <section id="pgCollection" aria-label="Зимняя коллекция" hidden></section>
+  <section class="sec home-catalog" id="all">
     <div class="sec-head">
       <h2 id="allTitle">Все игры</h2>
       <div class="catalog-actions"><button class="btn sm" type="button" id="randomGame">Выбрать за меня</button>
@@ -110,7 +102,6 @@
       <div class="card sk" aria-hidden="true"><div class="cover"></div><div class="card-body"><b class="sk-line"></b><span class="sk-line short"></span></div></div>
       <!--/grid-->
       </div>
-      <aside class="ad-banner catalog-ad hidden" id="homeAdBanner" aria-label="Реклама"></aside>
       <div class="catalog-grid-group" id="gridEnd"></div>
     </div>
   </section>
@@ -156,7 +147,6 @@ const pageCat = document.querySelector('meta[name="gamely-category"]')?.content 
 let state = { q: params.get('q') || '', cat: params.get('category') || pageCat, sort: 'popular' };
 let games = [];
 const PICK_SLUGS = ['avgust-kotorogo-ne-bylo', 'perekup-ot-hlama-do-klada', 'hungry-raccoon'];
-const CARDS_BEFORE_AD = 12;
 const savedGames = new Set();
 const savedKey = 'pg.favorites.v1';
 try {
@@ -241,13 +231,12 @@ function render() {
   $('randomGame').disabled = !list.length;
   $('allTitle').textContent = onlySaved ? 'Избранное' : state.q ? `Поиск: «${state.q}»` : state.cat || 'Все игры';
   document.title = state.q ? `«${state.q}» — Gamely` : state.cat ? `${state.cat} — играть онлайн бесплатно | Gamely` : 'Gamely — бесплатные игры онлайн';
-  const homeAdEligible = !filtering && list.length > CARDS_BEFORE_AD;
-  const split = homeAdEligible ? CARDS_BEFORE_AD : list.length;
-  $('gridStart').innerHTML = list.length ? list.slice(0, split).map(tile).join('')
+  const homeAdEligible = !filtering && list.length > 0;
+  $('gridStart').innerHTML = list.length ? list.map(tile).join('')
     : onlySaved ? '<div class="empty">Здесь пока нет подходящих игр. Нажмите на сердечко в каталоге, чтобы добавить игру.</div>'
     : `<div class="empty"><p>По запросу «${esc(state.q)}» игр нет${state.cat ? ` в категории «${esc(state.cat)}»` : ''}. Проверьте написание или выберите игру из всего каталога.</p>
        <a class="btn" href="index.html">Показать все игры</a></div>`;
-  $('gridEnd').innerHTML = list.slice(split).map((game, i) => tile(game, split + i)).join('');
+  $('gridEnd').replaceChildren();
   updateHomeAd(homeAdEligible);
 }
 
@@ -458,7 +447,7 @@ loadCatalog().then(async ({ live, games: list }) => {
   Igr.me().then((user) => {
     if (user) IgrAds.setNoAds(user.noAdsUntil);
     homeAdReady = true;
-    updateHomeAd(!onlySaved && !state.q && !state.cat && games.length > CARDS_BEFORE_AD);
+    updateHomeAd(!onlySaved && !state.q && !state.cat && games.length > 0);
   });
   loadTournament();
   loadInvitePromo();

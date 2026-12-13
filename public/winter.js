@@ -2,8 +2,8 @@
 (() => {
   const today = new Date();
   const inSeason = today.getMonth() === 11 || (today.getMonth() === 0 && today.getDate() <= 14);
-  const header = document.querySelector('.home-header');
-  const logo = header?.querySelector('.home-logo');
+  const header = document.querySelector('.home-header, .pg-header');
+  const logo = header?.querySelector('.home-logo, .pg-logo');
   if (!inSeason || !logo || header.querySelector('.pg-winter')) return;
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
