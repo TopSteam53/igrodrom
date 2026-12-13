@@ -2,12 +2,16 @@ import re,sys,os,time,subprocess,tempfile,json,shutil
 from pathlib import Path
 from urllib.request import urlopen
 files=['server/community-tree.js','public/tree.html','public/tree.js','public/tree.css','public/profile-art/aurora.svg','public/profile-art/aurora-still.svg']
-targets=['server/app.js','server/shop.js','public/app.js','public/index.html','public/account.html','public/game.html','public/gamejam.html','public/collection-v4.js']
+files+=['public/'+n for n in ['gamejam.js','gamejam.html','festival.css','pine.js','collection-v4.js']+[f'toy{i}.svg' for i in range(6)]]
+targets=['server/app.js','server/shop.js','public/app.js','public/index.html','public/account.html','public/game.html']
 def patch(path,s):
     def change(a,b):
         nonlocal s
         if s.count(a)!=1:raise ValueError(path+' '+a)
         s=s.replace(a,b)
+    if path=='server/app.js' and 'import {communityTree}' in s:return s
+    if path=='server/shop.js' and 'frame:aurora' in s:return s
+    if path=='public/app.js' and 'aurora.svg' in s:return s
     if path=='server/app.js':
         s="import {communityTree} from './community-tree.js';\n"+s
         change('  const shop = createShop(','''  const fir = communityTree({db, now, send, readJson, HttpError, currentUser, requireUser});
@@ -26,15 +30,17 @@ const FRAME_IDS = ''')
         change('const PROFILE_ART = Object.freeze({','const PROFILE_ART = Object.freeze({"aurora":"/profile-art/aurora.svg",')
     elif path.endswith('.html'):
         link='<a href="/tree" class="fir-nav">Общая ёлка</a>'
-        pos=s.index('</nav>',s.index('<header'))
-        s=s[:pos]+link+s[pos:]
-        s=s.replace('src="app.js"','src="app.js?v=fir5"').replace('src="/collection-v4.js"','src="/collection-v4.js?v=fir5"')
-        change('</head>','<link rel="stylesheet" href="/tree.css">\n</head>')
-    else:
-        a=s.index('<a class="fir"')
-        b=s.index('><img',a)
-        s=s[:a]+'<a class="fir" href="/tree" aria-label="Общая ёлка"'+s[b:]
-        change('if (!a || e.metaKey', "if (!a || a.matches('.fir') || e.metaKey")
+        if link not in s:
+            pos=s.index('</nav>',s.index('<header'))
+            s=s[:pos]+link+s[pos:]
+            change('</head>','<link rel="stylesheet" href="/tree.css">\n</head>')
+        s=s.replace('src="app.js"','src="app.js?v=fir5"')
+        s=re.sub(r'collection-v4\.js(?:\?v=fir5)?"','collection-v4.js?v=6"',s)
+        if path=='public/account.html':
+            s=s.replace('Витрина и подарки','Витрина').replace("'gifts','Подарки'","'gifts','Образы'").replace('Подарки под ёлкой','Образы профиля')
+        if path=='public/index.html' and '/festival.css' not in s:
+            change('src="gamejam.js"','src="gamejam.js?v=6"')
+            change('</head>','<link rel="stylesheet" href="/festival.css">\n</head>')
     return s
 
 def run(*args):
@@ -52,7 +58,7 @@ def deploy(rev):
     check(current and shutil.disk_usage('/').free>512*1024**2,'Проверьте app и свободное место')
     def get(route):
         return run('curl','-fsS','--max-time','10','--retry','5','--retry-delay','2','--retry-all-errors','https://playgamely.ru/'+route)
-    if 'class="fir-nav"' in get('') and 'toys' in json.loads(get('api/tree')):
+    if 'festival.css' in get('') and 'pine.js' in get('tree') and 'toys' in json.loads(get('api/tree')):
         print('Уже установлено');return
     cfg=json.loads(get('api/config'))
     old=run('docker','inspect','-f','{{.Image}}',current)
@@ -86,6 +92,10 @@ def deploy(rev):
     run('docker','run','--rm','--network','none','--entrypoint','sh',tag,'-ec',"""
       unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
       node --check public/tree.js
+      node --check public/pine.js
+      node --check public/gamejam.js
+      grep -q festivalPlayers public/gamejam.html
+      grep -q 'collection-v4.js?v=6' public/index.html
       node server/index.js >/tmp/probe.log 2>&1 & pid=$!
       trap 'kill $pid 2>/dev/null || true' EXIT
       for i in $(seq 1 30); do
@@ -114,6 +124,7 @@ def deploy(rev):
     try:
         run(*after,*up)
         check(json.loads(get('healthz'))['ok'],'Запуск')
+        check('festivalPlayers' in get('gamejam') and 'pine.js' in get('tree'),'Витрина')
         check('toys' in json.loads(get('api/tree')) and 'branches' in get('tree'),'Ёлка')
         check('fir-nav' in get('') and 'fir-nav' in get('account'),'Навигация')
         check(json.loads(get('api/config'))['ads']==cfg['ads'],'РСЯ')

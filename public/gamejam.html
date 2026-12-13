@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="/collection-v4.css">
 <link rel="stylesheet" href="/winter.css"><script defer src="/winter.js?v=4"></script>
 <link rel="stylesheet" href="/tree.css">
+<link rel="stylesheet" href="/festival.css">
 </head>
 <body class="pg-page pg-jam-page">
 <header class="top pg-header"><div class="w top-in">
@@ -28,6 +29,24 @@
 
 <main class="w jam-page" id="jamPage">
   <nav class="pg-crumbs" aria-label="Путь к разделу"><a href="/">Главная</a><span aria-current="page">Геймджем</span></nav>
+  <nav class="festival-tabs" aria-label="Разделы геймджема"><a href="#games">Игры</a><a href="#authors">Для разработчиков</a></nav>
+  <div id="festivalPlayers">
+    <header class="festival-head">
+      <div><h1>Декабрьский геймджем</h1><p id="festivalStatus" role="status">Загружаем игры…</p></div>
+      <div class="festival-fund">Призовой фонд<strong id="festivalPrize"></strong></div>
+    </header>
+  <section class="sec hidden" id="jamResults" aria-labelledby="jamResultsTitle">
+    <div class="sec-head"><h2 id="jamResultsTitle">Результаты</h2></div>
+    <ol class="jam-results" id="jamRanking"></ol>
+  </section>
+    <section id="jamWorks">
+      <h2 id="jamWorksTitle">Игры участников</h2>
+      <p id="jamEmpty" hidden></p>
+      <div id="jamGames"></div>
+      <p role="status" id="voteStatus"></p>
+    </section>
+  </div>
+  <div id="festivalAuthors" hidden>
   <section class="jam-hero" aria-labelledby="jamTitle">
     <div>
       <p class="jam-kicker" id="jamPhase" role="status">Загружаем состояние конкурса</p>
@@ -46,11 +65,7 @@
     <div class="sec-head"><h2 class="pg-section-title" id="jamDatesTitle">Расписание</h2><span class="mut">Московское время</span></div>
     <ol class="jam-dates" id="jamSchedule"></ol>
   </section>
-  <section class="sec hidden" id="jamResults" aria-labelledby="jamResultsTitle">
-    <div class="sec-head"><h2 id="jamResultsTitle">Результаты</h2></div>
-    <ol class="jam-results" id="jamRanking"></ol>
-  </section>
-  <div class="jam-columns">
+  <div class="sec">
     <section class="panel" aria-labelledby="jamEnterTitle">
       <h2 class="pg-section-title" id="jamEnterTitle">Как подать игру</h2>
       <ol class="jam-steps" id="jamEnterHelp">
@@ -59,12 +74,6 @@
         <li>Открыть геймджем в кабинете и загрузить HTML или ZIP. Указать, использовали ли вы генеративный ИИ и для чего.</li>
       </ol>
       <p class="mut">Игра появится в списке участников после проверки и допуска. Права остаются у автора.</p>
-    </section>
-    <section class="panel" id="jamWorks" aria-labelledby="jamWorksTitle">
-      <h2 class="pg-section-title" id="jamWorksTitle">Игры геймджема</h2>
-      <p class="jam-empty" id="jamEmpty">Допущенные игры появятся с открытием голосования.</p>
-      <div class="jam-grid" id="jamGames"></div>
-      <p class="mut">На аккаунт один голос за весь конкурс.</p>
     </section>
   </div>
   <section class="sec jam-rules" id="rules" aria-labelledby="jamRulesTitle">
@@ -83,10 +92,11 @@
       <a href="/contacts">Контакты организатора</a>
     </div>
   </section>
+  </div>
 </main>
 <footer><div class="w"><nav><a href="/">Каталог игр</a><a href="/developers">Разработчикам</a><a href="/contacts">Контакты</a></nav><div>© Gamely</div></div></footer>
 <script src="/app.js"></script>
-<script src="/gamejam.js"></script>
+<script src="/gamejam.js?v=6"></script>
 <script>Igr.initHeader(); GameJam.page();</script>
 </body>
 </html>

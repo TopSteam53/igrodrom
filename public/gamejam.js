@@ -53,14 +53,45 @@
     const mode = ai.mode === 'mostly' ? 'Преимущественно с ИИ' : 'Частично с ИИ';
     return `${mode} (${areas})`;
   }
-  function cards(games) {
+  async function cards(games, voting=false) {
+    const catalogue = await Igr.loadCatalog().catch(()=>({games:[]}));
+    const covers = new Map(catalogue.games.map(g=>[g.id,g.cover_url]));
     return games.map((entry, i) => {
-      const game = fromApi(entry);
-      return `<a class="card" href="${esc(gameUrl(game))}">${coverHTML(game, i)}<div class="card-body">
-        <b class="card-title">${esc(game.title)}</b><span class="card-meta">${esc(game.author)}</span>
-        <span class="jam-card-ai" title="По декларации автора">${esc(aiText(game.ai))}</span>
-      </div></a>`;
+      const g = fromApi(entry);
+      g.cover_url = covers.get(g.id) || g.cover_url;
+      const link=esc(gameUrl(g));
+      return `<article class="festival-card">
+        <a href="${link}">${coverHTML(g,i,{eager:i<5})}
+          <strong>${esc(g.title)}</strong><span title="${esc(aiText(g.ai))}">${esc(g.author)}</span>
+        </a>
+        <div><a href="${link}?play=1">Играть</a>${voting?'<button disabled data-ballot="'+esc(g.id)+'">Голосовать</button>':''}</div>
+      </article>`;
     }).join('');
+  }
+  async function ballot(games) {
+    if (!games.length) return;
+    const buttons=[...$('jamGames').querySelectorAll('[data-ballot]')];
+    const item=id=>'/api/gamejam/games/'+encodeURIComponent(id);
+    const msg=$('voteStatus');
+    const info=await request(item(games[0].id));
+    let vote=info.voteGame;
+    function update(){
+      for(const b of buttons){
+        b.disabled=false;
+        b.setAttribute('aria-pressed',String(b.dataset.ballot===vote));
+        b.textContent=b.dataset.ballot===vote?'Снять голос':vote?'Перенести голос':'Голосовать';
+      }
+    }
+    update();
+    for(const b of buttons)b.onclick=async()=>{
+      if (!info.signedIn) {location.href=loginUrl(); return;}
+      buttons.forEach(t=>t.disabled=true);
+      try {
+        vote=(await request(item(b.dataset.ballot)+'/vote',{vote:vote!==b.dataset.ballot})).voteGame;
+        msg.textContent=vote?'Голос засчитан':'Голос снят';
+      } catch(e){msg.textContent=e.message;}
+      finally{update();}
+    };
   }
   function setMessage(node, text, error = false) {
     node.textContent = text;
@@ -78,6 +109,15 @@
   }
 
   async function page() {
+    function switchView(){
+      const authors=['#authors','#rules'].includes(location.hash);
+      $('festivalAuthors').hidden=!authors;
+      $('festivalPlayers').hidden=authors;
+      document.querySelectorAll('.festival-tabs a').forEach((a,i)=>a.setAttribute('aria-current',Boolean(i)===authors?'page':'false'));
+      if(location.hash==='#rules') $('rules').scrollIntoView();
+    }
+    switchView();
+    window.addEventListener('hashchange',switchView);
     try {
       const data = await publicInfo();
       const { phase, prizes, schedule } = data;
@@ -99,17 +139,20 @@
       $('jamSchedule').innerHTML = stages.map(([key, title, start, end]) => `<li${key === phase || (phase === 'awaiting' && key === 'results') ? ' aria-current="step"' : ''}>
         <strong>${title}</strong>${end ? `<span class="jam-date-range">${dayMonth(start)} – ${dayMonth(end - lastMinute)}</span>`
           : `<time datetime="${new Date(start).toISOString()}">${inMoscow(start, { day: 'numeric', month: 'long', year: 'numeric' })}</time>`}</li>`).join('');
-      $('jamGames').innerHTML = cards(data.games);
-      $('jamEmpty').classList.toggle('hidden', data.games.length > 0);
-      $('jamEmpty').textContent = ['upcoming', 'submissions', 'review'].includes(phase)
-        ? `Допущенные игры появятся ${dayMonth(schedule.voting)}, когда откроется голосование.`
-        : 'Сейчас нет допущенных игр.';
+      const early=['submissions','review','upcoming'].includes(phase);
+      const list=early?(data.showcase||data.games):data.games;
+      $('festivalPrize').textContent=fund(prizes);
+      $('festivalStatus').textContent=early?`Играйте уже сейчас. Голосование с ${dayMonth(schedule.voting)} по ${dayMonth(schedule.results-1)}.`:PHASE[phase]+(phase==='voting'?' Один голос на аккаунт.':'');
+      $('jamEmpty').hidden=!!list.length;
+      $('jamEmpty').textContent='Здесь появятся опубликованные игры участников.';
+      $('jamGames').innerHTML=await cards(list,phase==='voting');
+      if(phase==='voting') ballot(list).catch(e=>$('voteStatus').textContent=e.message);
       if (data.results) {
         $('jamRanking').innerHTML = resultRows(data.results, new Set(data.games.map((game) => game.id)));
         $('jamResults').classList.remove('hidden');
       }
     } catch (err) {
-      $('jamPhase').textContent = err.message;
+      $('festivalStatus').textContent = $('jamPhase').textContent = err.message;
     }
   }
 
@@ -130,9 +173,16 @@
         $('jamHomeClock').textContent = clockMSK(timestamp);
         $('jamHomeDateLabel').textContent = dateLabel;
       }
-      $('jamHomeAction').href = phase === 'submissions' ? submitUrl : '/gamejam';
-      $('jamHomeAction').textContent = action;
-      $('jamHomeGames').innerHTML = cards(showcase);
+      $('jamHomeAction').href = '/gamejam';
+      $('jamHomeAction').textContent = phase==='voting'?'Голосовать':phase==='results'?action:'Смотреть игры';
+      if(phase==='submissions'||phase==='review'){
+        $('jamHomeStatus').textContent='Игры участников';
+        $('jamHomeDateLabel').textContent='Голосование с';
+        $('jamHomeTime').textContent=dayMonth(data.schedule.voting);
+        $('jamHomeTime').dateTime=new Date(data.schedule.voting).toISOString();
+        $('jamHomeClock').textContent='';
+      }
+      $('jamHomeGames').innerHTML = await cards(showcase.slice(0,5));
       $('jamHomeEntries').classList.toggle('hidden', !showcase.length);
       $('jamHome').classList.remove('hidden');
     } catch {

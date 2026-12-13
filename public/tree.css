@@ -49,3 +49,17 @@
  #branches button:has(span+span){font-size:10px;padding:1px}
  .fir-page h2{font-size:23px}.fir-side p,#starText{font-size:13px}
 }
+#pine{width:100%;display:block;border-radius:22px;cursor:grab;touch-action:pan-y}
+#pine:active{cursor:grabbing}
+.fir-art{margin:14px auto}
+.topstar{position:absolute;top:6%;left:50%;transform:translate(-50%,-50%);font-size:clamp(26px,3vw,43px);color:#98a6c4;pointer-events:none}
+.lit .topstar{color:#fff98b;text-shadow:0 0 12px orange,0 0 32px gold}
+#left,#right{position:absolute;top:42%;width:36px;height:44px;background:#071837c9;color:white;border-radius:12px;font-size:28px;z-index:13}
+#left{left:3px}#right{right:3px}
+#toys img{display:block;width:clamp(32px,5vw,56px);margin:auto}
+#branches button{min-width:30px;min-height:30px;font-size:17px;padding:1px;transform:translate(-50%,-50%);border-color:#ffffffb3}
+#branches button:has(span){border:0;background:none}
+#branches img{width:32px;vertical-align:middle}
+#branches button:has(span+span) img{width:16px}
+#branches button span{white-space:nowrap;font-size:10px}
+@media(max-width:550px){#branches button{min-width:23px;min-height:23px;font-size:14px}#branches img{width:24px}.grove{padding:12px}}

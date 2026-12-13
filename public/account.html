@@ -13,7 +13,7 @@
 <link id="pg-winter-v3" rel="stylesheet" href="/winter-portal-v3.css">
 <link rel="stylesheet" href="/collection-v4.css">
 <link rel="stylesheet" href="/winter.css"><script defer src="/winter.js?v=4"></script>
-<script defer src="/collection-v4.js?v=fir5"></script>
+<script defer src="/collection-v4.js?v=6"></script>
 <link rel="stylesheet" href="/tree.css">
 </head>
 <body class="pg-page pg-secondary-page">
@@ -52,7 +52,7 @@
     <button class="acc-tab" role="tab" data-tab="rewards" id="tab-rewards">Награды</button>
     <button class="acc-tab" role="tab" data-tab="games" id="tab-games">Игры</button>
     <button class="acc-tab" role="tab" data-tab="coins" id="tab-coins">Монетки и реклама</button>
-    <button class="acc-tab" role="tab" data-tab="shop" id="tab-shop">Витрина и подарки</button>
+    <button class="acc-tab" role="tab" data-tab="shop" id="tab-shop">Витрина</button>
   </nav>
 
   <div class="acc-pane" role="tabpanel" data-pane="rewards" aria-labelledby="tab-rewards">
@@ -466,7 +466,7 @@ const TIER_M = { common: 'Обычный', rare: 'Редкий', epic: 'Эпич
 const LOCK_SVG = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="9" width="12" height="9" rx="2" fill="currentColor"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const tierText = (it) => (it.slot === 'icon' || it.slot === 'color' ? TIER_M : TIER_F)[it.tier];
 const CATS = [
-  ['gifts','Подарки','Коллекция для профиля'],
+  ['gifts','Образы','Коллекция для профиля'],
   ['frame', 'Рамки', 'Вокруг аватарки: в шапке сайта, в профиле, в отзывах и таблицах рекордов.'],
   ['avatar', 'Аватарки', 'Купленные можно сменять когда угодно. Бесплатные — в профиле: нажмите на свою аватарку.'],
   ['icon', 'Значки', 'Маленькая анимация перед именем — в отзывах, рекордах и турнире.'],
@@ -573,7 +573,7 @@ function renderStage() {
 }
 function renderList() {
   if (shopCat === 'gifts') {
-    $('shopList').innerHTML = '<h3 class="shop-sub">Подарки под ёлкой</h3><p class="mut shop-about">Выберите предмет, чтобы примерить его и узнать условия получения.</p><div class="shop-grid">'+giftItems().map(it=>itemTile(it.slot,it)).join('')+'</div>';
+    $('shopList').innerHTML = '<h3 class="shop-sub">Образы профиля</h3><p class="mut shop-about">Выберите предмет, чтобы примерить его и узнать условия получения.</p><div class="shop-grid">'+giftItems().map(it=>itemTile(it.slot,it)).join('')+'</div>';
     return;
   }
   const [, , about] = CATS.find(([c]) => c === shopCat);

@@ -370,11 +370,12 @@ test('приглашения без почты: друг засчитан за �
 test('Общая ёлка — ежедневная игрушка, общий счёт, личная награда',async()=>{
   clock=Date.parse('2026-12-13T12:00:00Z');
   const p=await player('fir@test.ru'),guest=browser();
-  const put=(toy=1)=>p('POST','/api/tree',{branch:2,toy});
+  const put=(toy=1,branch=47)=>p('POST','/api/tree',{branch,toy});
   const play=()=>p('POST','/api/games/'+gameId+'/play',{});
   const equip=()=>p('POST','/api/shop/equip',{slot:'frame',item:'frame:aurora'});
   assert.equal((await guest('POST','/api/tree',{})).status,401);
   assert.equal((await put(6)).status,400);
+  assert.equal((await put(1,48)).status,400);
   assert.equal((await equip()).status,403);
   assert.equal((await p('POST','/api/shop/buy',{item:'frame:aurora'})).status,403);
   assert.deepEqual((await Promise.all([put(),put()])).map(r=>r.status).sort(),[200,409]);

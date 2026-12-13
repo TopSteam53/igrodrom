@@ -4,6 +4,13 @@
   const shop = !!document.getElementById('shopStage');
   const now = new Date();
   if (!shop && now.getMonth() !== 11 && !(now.getMonth() === 0 && now.getDate() <= 14)) return;
+  if(!shop){
+    root.innerHTML=`<a class="fir" href="/tree"><img src="/fir-v4.svg" alt="Общая ёлка"></a>
+      <div class="pg-intro"><small>Бесплатные игрушки</small><h2>Общая ёлка</h2><a href="/tree">Украсить ёлку →</a></div>
+      <a class="free-toys" href="/tree" aria-label="Выбрать игрушку">${Array.from({length:6},(_,i)=>'<img alt="" src="/toy'+i+'.svg">').join('')}</a>`;
+    root.hidden=false;
+    return;
+  }
   const sets = [
     ['Лунный дозор',34,'starfall','crescent-moon','moon-silk'],
     ['Сердце вулкана',35,'magma-crown','ember','sunset-heat'],
@@ -12,7 +19,7 @@
   const art = (file,avatar=false) => `<picture><source media="(prefers-reduced-motion: reduce)" srcset="/profile-art/${file}-still.svg"><img alt="" src="/${avatar?'avatars':'profile-art'}/${file}.svg"></picture>`;
   const link = '/account#shop';
   root.innerHTML = `<a class="fir" href="/tree" aria-label="Общая ёлка"><img src="/fir-v4.svg" alt=""></a>
-    <div class="pg-intro"><small>Зимняя коллекция</small><h2>Подарки под ёлкой</h2>
+    <div class="pg-intro"><small>Зимняя коллекция</small><h2>Образы профиля</h2>
     <a href="${shop?'#shop':link}">${shop?'Все предметы':'В витрину'} →</a></div>
     <div class="pg-sets">${sets.map(([label,a,f,i,c],n) => `<a class="pg-look" href="${shop?'#shop':'/account?look='+a+'#shop'}" data-look="${n}">
       <span class="pg-mask">${art(a,true)}${art(f)}</span>
@@ -22,10 +29,6 @@
   const name = value => {
     if (value) root.querySelectorAll('.pg-sign b').forEach(el => el.textContent = value);
   };
-  if (!shop) {
-    if (typeof Igr !== 'undefined') Igr.me().then(u=>name(u?.name)).catch(()=>{});
-    return;
-  }
   let active;
   function choose(n, scroll) {
     active = n;

@@ -1,13 +1,14 @@
 Igr.initHeader();
 (() => {
   const el=id=>document.getElementById(id);
-  const toys=['🔔','🎁','🍭','⛄','❄️','🧸'];
-  const names=['Колокольчик','Подарок','Леденец','Снеговик','Снежинка','Мишка'];
+  const toys=Array.from({length:6},(_,i)=>'/toy'+i+'.svg');
+  const names=['Рубиновый шар','Золотая звезда','Льдинка','Колокольчик','Аметист','Сердце'];
   let toy=0, branch=0, busy=false, state, version=0;
   function option(parent,i,caption,title,change) {
     const btn=document.createElement('button');
     btn.type='button';
-    btn.textContent=caption;
+    if (parent==='toys') {const img=new Image();img.src=caption;img.alt='';btn.append(img);}
+    else btn.textContent=caption;
     btn.setAttribute('aria-label',title);
     btn.setAttribute('aria-pressed',i===0);
     btn.onclick=()=>{
@@ -18,11 +19,8 @@ Igr.initHeader();
     return btn;
   }
   toys.forEach((icon,i)=>option('toys',i,icon,names[i],v=>toy=v));
-  const branches=[[50,29],[38,44],[61,44],[48,58],[29,72],[70,71]].map(([x,y],i)=>{
-    const b=option('branches',i,'+','Ветка '+(i+1),v=>branch=v);
-    b.style.left=x+'%'; b.style.top=y+'%';
-    return b;
-  });
+  const branches=Array.from({length:48},(_,i)=>option('branches',i,'+','Ветка '+(i+1),v=>branch=v));
+  pine(branches);
   function render(s) {
     state=s;
     el('total').textContent='✦ '+s.total;
@@ -44,7 +42,7 @@ Igr.initHeader();
       if (!rows.length) b.textContent='+';
       for (const t of rows) {
         const span=document.createElement('span');
-        span.textContent=toys[t.toy]+(t.n>1?'×'+t.n:'');
+        const img=new Image(); img.alt=names[t.toy]; img.src=toys[t.toy]; span.append(img); if(t.n>1)span.append('×'+t.n);
         span.classList.toggle('own',!!t.own);
         span.title=names[t.toy]+' • твоих '+t.own;
         b.append(span);
@@ -66,6 +64,7 @@ Igr.initHeader();
   }
   el('hang').onclick=async()=>{
     if (busy||!state?.available)return;
+    if(branches[branch].hidden){el('info').textContent='Выбери видимую ветку на ёлке';return;}
     busy=true; version++; el('hang').disabled=true;
     try {render(await request('/api/tree',{toy,branch}));}
     catch(e) {el('info').textContent=e.message;}
