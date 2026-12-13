@@ -2,7 +2,7 @@ import re,sys,os,time,subprocess,tempfile,json,shutil
 from pathlib import Path
 from urllib.request import urlopen
 files=['server/community-tree.js','public/tree.html','public/tree.js','public/tree.css','public/profile-art/aurora.svg','public/profile-art/aurora-still.svg']
-files+=['public/'+n for n in ['gamejam.js','gamejam.html','festival.css','pine.js','collection-v4.js']+[f'toy{i}.svg' for i in range(9)]]
+files+=['public/'+n for n in ['gamejam.js','gamejam.html','festival.css','pine.js','collection-v4.js','fir-v4.svg','collection-v4.css']+[f'toy{i}.svg' for i in range(9)]]
 files.append('public/boutique.css')
 targets=['public/ads.js','server/app.js','server/shop.js','public/app.js','public/index.html','public/account.html','public/game.html']
 def patch(path,s):
@@ -111,7 +111,12 @@ def deploy(rev):
     check(current and shutil.disk_usage('/').free>512*1024**2,'Проверьте app и свободное место')
     def get(route):
         return run('curl','-fsS','--max-time','10','--retry','5','--retry-delay','2','--retry-all-errors','https://playgamely.ru/'+route)
-    if 'boutique.css' in get('account') and 'festival.css' in get('') and 'pine.js' in get('tree') and 'toys' in json.loads(get('api/tree')):
+    def banner_ok():
+        try:
+            return '#pgCollection{' in get('collection-v4.css') and '<svg' in get('fir-v4.svg')
+        except subprocess.CalledProcessError:
+            return False
+    if banner_ok() and 'boutique.css' in get('account') and 'festival.css' in get('') and 'pine.js' in get('tree') and 'toys' in json.loads(get('api/tree')):
         print('Уже установлено');return
     cfg=json.loads(get('api/config'))
     old=run('docker','inspect','-f','{{.Image}}',current)
@@ -144,6 +149,8 @@ def deploy(rev):
         run('docker','build','-q','-t',tag,t)
     run('docker','run','--rm','--network','none','--entrypoint','sh',tag,'-ec',"""
       unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+      grep -q '#pgCollection{' public/collection-v4.css
+      grep -q '<svg' public/fir-v4.svg
       node --check public/tree.js
       node --check public/pine.js
       node --check public/gamejam.js
@@ -177,6 +184,7 @@ def deploy(rev):
     try:
         run(*after,*up)
         check(json.loads(get('healthz'))['ok'],'Запуск')
+        check(banner_ok(),'Баннер ёлки')
         check('boutique.css' in get('account') and 'homeBannerState' in get('ads.js?v=home7'),'Витрина и РСЯ')
         check('festivalPlayers' in get('gamejam') and 'pine.js' in get('tree'),'Витрина')
         check('toys' in json.loads(get('api/tree')) and 'branches' in get('tree'),'Ёлка')
