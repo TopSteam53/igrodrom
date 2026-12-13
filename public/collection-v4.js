@@ -11,7 +11,7 @@
   ];
   const art = (file,avatar=false) => `<picture><source media="(prefers-reduced-motion: reduce)" srcset="/profile-art/${file}-still.svg"><img alt="" src="/${avatar?'avatars':'profile-art'}/${file}.svg"></picture>`;
   const link = '/account#shop';
-  root.innerHTML = `<a class="fir" href="${shop?'#shop':link}" aria-label="Все подарки"><img src="/fir-v4.svg" alt=""></a>
+  root.innerHTML = `<a class="fir" href="/tree" aria-label="Общая ёлка"><img src="/fir-v4.svg" alt=""></a>
     <div class="pg-intro"><small>Зимняя коллекция</small><h2>Подарки под ёлкой</h2>
     <a href="${shop?'#shop':link}">${shop?'Все предметы':'В витрину'} →</a></div>
     <div class="pg-sets">${sets.map(([label,a,f,i,c],n) => `<a class="pg-look" href="${shop?'#shop':'/account?look='+a+'#shop'}" data-look="${n}">
@@ -48,7 +48,7 @@
   });
   root.onclick = e => {
     const a = e.target.closest('a');
-    if (!a || e.metaKey || e.ctrlKey) return;
+    if (!a || a.matches('.fir') || e.metaKey || e.ctrlKey) return;
     e.preventDefault();
     choose(Number(a.dataset.look), true);
   };

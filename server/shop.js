@@ -104,12 +104,15 @@ export const ITEMS = [
 const ITEM = new Map(ITEMS.map((i) => [i.id, i]));
 export function shopOffer(id) {
   const item = ITEM.get(id);
-  return item && !item.invite ? { ...item, ...OFFERS[item.tier] } : null;
+  return item && item !== aurora && !item.invite ? { ...item, ...OFFERS[item.tier] } : null;
 }
 const SLOT_NOUN = { frame: 'рамка', color: 'цвет имени', icon: 'значок', avatar: 'аватарка' };
+const aurora = {id:'frame:aurora',slot:'frame',key:'aurora',title:'Северное сияние',tier:'exclusive',anim:true,price:0};
+ITEM.set(aurora.id,aurora);
 const FRAME_IDS = new Set(ITEMS.filter((i) => i.slot === 'frame').map((i) => i.key));
 const COLOR_IDS = new Set(NAME_COLORS.map((c) => c.id));
 const ICON_IDS = new Set(ITEMS.filter((i) => i.slot === 'icon').map((i) => i.key));
+FRAME_IDS.add('aurora');
 const SLOTS = ['frame', 'color', 'icon', 'avatar', 'badge'];
 
 // Колонки users, которые нужны для внешнего вида игрока, — для запросов с JOIN users u.
@@ -200,7 +203,7 @@ export function createShop({ db, now, send, readJson, HttpError, requireUser, ec
       coins: u.coins,
       payments: !!yookassa.enabled,
       rewarded: rewardedAvailable,
-      items: ITEMS.map((i) => ({
+      items: (owned.has(aurora.id) ? [aurora,...ITEMS] : ITEMS).map((i) => ({
         ...i, ...OFFERS[i.tier], owned: owned.has(i.id), equipped: equipped[i.slot] === i.id, views: progress.get(i.id) || 0,
       })),
       equipped,
@@ -223,6 +226,7 @@ export function createShop({ db, now, send, readJson, HttpError, requireUser, ec
     const item = typeof id === 'string' ? ITEM.get(id) : null;
     if (!item) throw new HttpError(400, 'Нет такого предмета');
     if (q.has.get(user.id, item.id)) throw new HttpError(409, 'Уже куплено');
+    if (item === aurora) throw new HttpError(403,'Награда за три игрушки');
     if (item.invite) throw new HttpError(403, `Не продаётся: откроется, когда по вашей ссылке придут ${item.invite} друзей`);
     if (q.pendingPayment.get(user.id, item.id, now() - SHOP_ATTEMPT_MS)) throw new HttpError(409, 'Предмет уже ожидает оплаты');
     if (economy.balance(user.id) < item.price) throw new HttpError(402, 'Не хватает монеток');

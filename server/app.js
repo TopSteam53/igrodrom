@@ -1,3 +1,4 @@
+import {communityTree} from './community-tree.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -303,6 +304,7 @@ export function createApp({
     db, now, dayOf: (t) => stats.dayOf(t), send, readJson, HttpError, requireModerator, isAdmin, isModerator, admins, logAction,
     studioEmail: STUDIO_EMAIL, avatars, economy,
   });
+  const fir = communityTree({db, now, send, readJson, HttpError, currentUser, requireUser});
   const shop = createShop({ db, now, send, readJson, HttpError, requireUser, economy, avatars, createLimiter, ads, yookassa });
   const challenges = createGameChallenges({ db, economy, now, send, readJson, HttpError, requireUser, currentUser, approvedGame });
   const partners = createPartners({
@@ -1253,7 +1255,7 @@ export function createApp({
     const { visitor, setCookie } = visitorOf(req);
     const counted = stats.recordStart(id, visitor, clientIp(req));
     const user = currentUser(req);
-    if (user) rewards.onPlay(user.id, id); // разные игры: так засчитывается приглашённый друг
+    if (user) { rewards.onPlay(user.id, id); fir.play(user.id); } // разные игры: так засчитывается приглашённый друг
     send(res, 200, { counted }, setCookie ? { 'Set-Cookie': setCookie } : {});
   }
 
@@ -1743,6 +1745,7 @@ export function createApp({
     if (p === '/api/email/resend' && m === 'POST') return resendVerification(req, res);
     const moduleRoute = economy.route(p, m) || avatars.route(p, m) || gamedev.route(p, m) || devref.route(p, m) || support.route(p, m) || admin.route(p, m) || rewards.route(p, m) || shop.route(p, m) || partners.route(p, m) || sources.route(p, m) || tgtasks.route(p, m) || hero.route(p, m) || gamejam?.route(p, m) || gameAdSettlement.route(p, m) || challenges.route(p, m);
     if (moduleRoute) return moduleRoute(req, res, url);
+    if (p === '/api/tree' && (m === 'GET' || m === 'POST')) return fir.handle(req,res);
     if (p === '/api/me' && m === 'GET') {
       const u = currentUser(req);
       sources.markStaff(req, u);

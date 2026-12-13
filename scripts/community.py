@@ -1,0 +1,125 @@
+import re,sys,os,time,subprocess,tempfile,json,shutil
+from pathlib import Path
+from urllib.request import urlopen
+files=['server/community-tree.js','public/tree.html','public/tree.js','public/tree.css','public/profile-art/aurora.svg','public/profile-art/aurora-still.svg']
+targets=['server/app.js','server/shop.js','public/app.js','public/index.html','public/account.html','public/game.html','public/gamejam.html','public/collection-v4.js']
+def patch(path,s):
+    def change(a,b):
+        nonlocal s
+        if s.count(a)!=1:raise ValueError(path+' '+a)
+        s=s.replace(a,b)
+    if path=='server/app.js':
+        s="import {communityTree} from './community-tree.js';\n"+s
+        change('  const shop = createShop(','''  const fir = communityTree({db, now, send, readJson, HttpError, currentUser, requireUser});
+  const shop = createShop(''')
+        change('if (user) rewards.onPlay(user.id, id);','if (user) { rewards.onPlay(user.id, id); fir.play(user.id); }')
+        change("if (p === '/api/me' && m === 'GET') {","if (p === '/api/tree' && (m === 'GET' || m === 'POST')) return fir.handle(req,res);\n    if (p === '/api/me' && m === 'GET') {")
+    elif path=='server/shop.js':
+        change('const FRAME_IDS = ','''const aurora = {id:'frame:aurora',slot:'frame',key:'aurora',title:'Северное сияние',tier:'exclusive',anim:true,price:0};
+ITEM.set(aurora.id,aurora);
+const FRAME_IDS = ''')
+        change('const SLOTS = ', "FRAME_IDS.add('aurora');\nconst SLOTS = ")
+        change('return item && !item.invite ?', 'return item && item !== aurora && !item.invite ?')
+        change('if (item.invite) throw', "if (item === aurora) throw new HttpError(403,'Награда за три игрушки');\n    if (item.invite) throw")
+        change('items: ITEMS.map(', 'items: (owned.has(aurora.id) ? [aurora,...ITEMS] : ITEMS).map(')
+    elif path=='public/app.js':
+        change('const PROFILE_ART = Object.freeze({','const PROFILE_ART = Object.freeze({"aurora":"/profile-art/aurora.svg",')
+    elif path.endswith('.html'):
+        link='<a href="/tree" class="fir-nav">Общая ёлка</a>'
+        pos=s.index('</nav>',s.index('<header'))
+        s=s[:pos]+link+s[pos:]
+        s=s.replace('src="app.js"','src="app.js?v=fir5"').replace('src="/collection-v4.js"','src="/collection-v4.js?v=fir5"')
+        change('</head>','<link rel="stylesheet" href="/tree.css">\n</head>')
+    else:
+        a=s.index('<a class="fir"')
+        b=s.index('><img',a)
+        s=s[:a]+'<a class="fir" href="/tree" aria-label="Общая ёлка"'+s[b:]
+        change('if (!a || e.metaKey', "if (!a || a.matches('.fir') || e.metaKey")
+    return s
+
+def run(*args):
+    return subprocess.check_output(args,text=True).strip()
+
+def check(ok,msg):
+    if not ok:raise RuntimeError(msg)
+
+def deploy(rev):
+    check(re.fullmatch('[0-9a-f]{40}',rev),'revision')
+    os.chdir('/opt/igrodrom')
+    os.umask(0o077)
+    compose=['docker','compose','-f','docker-compose.yml']
+    current=run(*compose,'ps','-q','app')
+    check(current and shutil.disk_usage('/').free>512*1024**2,'Проверьте app и свободное место')
+    def get(route):
+        return run('curl','-fsS','--max-time','10','--retry','5','--retry-delay','2','--retry-all-errors','https://playgamely.ru/'+route)
+    if 'class="fir-nav"' in get('') and 'toys' in json.loads(get('api/tree')):
+        print('Уже установлено');return
+    cfg=json.loads(get('api/config'))
+    old=run('docker','inspect','-f','{{.Image}}',current)
+    project=run('docker','inspect','-f','{{index .Config.Labels "com.docker.compose.project"}}',current)
+    tag='playgamely-fir:'+time.strftime('%Y%m%d%H%M%S')
+    backup=Path('/var/backups/igrodrom')/tag.replace(':','-')
+    backup.mkdir(mode=0o700)
+    def recipe(label,image):
+        dest=backup/(label+'.yml')
+        dest.write_text(json.dumps({'services':{'app':{'image':image}}}))
+        return compose+['-f',str(dest)]
+    run('docker','tag',old,tag+'-previous')
+    before=recipe('rollback',tag+'-previous')
+    after=recipe('release',tag)
+    with tempfile.TemporaryDirectory() as t:
+        root=Path(t)
+        for d in ['server','public','public/profile-art']:
+            (root/d).mkdir()
+            (root/d).chmod(0o755)
+        for name in targets:
+            p=root/name
+            run('docker','cp',current+':/app/'+name,str(p))
+            p.write_text(patch(name,p.read_text()))
+            p.chmod(0o644)
+        for name in files:
+            with urlopen('https://raw.githubusercontent.com/TopSteam53/igrodrom/'+rev+'/'+name,timeout=30) as r:
+                (root/name).write_bytes(r.read())
+            (root/name).chmod(0o644)
+        (root/'Dockerfile').write_text('FROM '+tag+'-previous\nCOPY public /app/public\nCOPY server /app/server\n')
+        run('docker','build','-q','-t',tag,t)
+    run('docker','run','--rm','--network','none','--entrypoint','sh',tag,'-ec',"""
+      unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+      node --check public/tree.js
+      node server/index.js >/tmp/probe.log 2>&1 & pid=$!
+      trap 'kill $pid 2>/dev/null || true' EXIT
+      for i in $(seq 1 30); do
+        if wget -qO /tmp/tree http://127.0.0.1:3000/api/tree 2>/dev/null; then
+          grep -q toys /tmp/tree
+          wget -qO- http://127.0.0.1:3000/tree | grep -q branches
+          grep -q pgCollection public/index.html
+          exit 0
+        fi
+        sleep 1
+      done
+      tail -15 /tmp/probe.log; exit 1
+    """)
+    size=int(run('docker','exec',current,'stat','-c','%s','/data/igrodrom.db'))
+    check(shutil.disk_usage('/').free>2*size+400*1024**2,'Нужно место для копии базы')
+    db=run('docker','exec',current,'node','-e',"""
+      const db=new (require('node:sqlite').DatabaseSync)('/data/igrodrom.db',{readOnly:true});
+      const dst='/tmp/winter-'+require('node:crypto').randomUUID()+'.db';
+      db.prepare('VACUUM INTO ?').run(dst);db.close();console.log(dst)
+    """)
+    check(re.fullmatch(r'/tmp/winter-[a-f0-9-]+\.db',db),'Ошибка копирования')
+    run('docker','cp',current+':'+db,str(backup/'igrodrom.db'))
+    check((backup/'igrodrom.db').stat().st_size and shutil.disk_usage('/').free>400*1024**2,'Проверьте резервную копию')
+    check(run(*compose,'ps','-q','app')==current,'Приложение изменилось')
+    up=['up','-d','--no-deps','--no-build','--force-recreate','app']
+    try:
+        run(*after,*up)
+        check(json.loads(get('healthz'))['ok'],'Запуск')
+        check('toys' in json.loads(get('api/tree')) and 'branches' in get('tree'),'Ёлка')
+        check('fir-nav' in get('') and 'fir-nav' in get('account'),'Навигация')
+        check(json.loads(get('api/config'))['ads']==cfg['ads'],'РСЯ')
+        run('docker','tag',tag,project+'-app:latest')
+    except BaseException:
+        run(*before,*up)
+        raise
+    print('Готово https://playgamely.ru/tree Копия:',backup)
+if __name__=='__main__':deploy(sys.argv[1])

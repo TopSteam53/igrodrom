@@ -366,3 +366,28 @@ test('приглашения без почты: друг засчитан за �
   await guest('GET', '/api/invites/top');
   assert.equal(await coins(boss), before + INVITE_WEEK_PRIZES[0], 'приз один раз');
 });
+
+test('Общая ёлка — ежедневная игрушка, общий счёт, личная награда',async()=>{
+  clock=Date.parse('2026-12-13T12:00:00Z');
+  const p=await player('fir@test.ru'),guest=browser();
+  const put=(toy=1)=>p('POST','/api/tree',{branch:2,toy});
+  const play=()=>p('POST','/api/games/'+gameId+'/play',{});
+  const equip=()=>p('POST','/api/shop/equip',{slot:'frame',item:'frame:aurora'});
+  assert.equal((await guest('POST','/api/tree',{})).status,401);
+  assert.equal((await put(6)).status,400);
+  assert.equal((await equip()).status,403);
+  assert.equal((await p('POST','/api/shop/buy',{item:'frame:aurora'})).status,403);
+  assert.deepEqual((await Promise.all([put(),put()])).map(r=>r.status).sort(),[200,409]);
+  for (let i=0;i<9;i++) {
+    await play();await play();
+    const r=await put(i%6);
+    assert.equal(r.data.available,0);
+    assert.equal(r.data.mine,i+2);
+    if (i===1) assert.equal((await equip()).data.look.frame,'aurora');
+    clock+=DAY;
+  }
+  const g=(await guest('GET','/api/tree')).data;
+  assert.equal(g.total,10);
+  assert.equal(g.mine,0);
+  assert.ok(g.toys.every(t=>t.own===0));
+});

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru" data-default-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Общая ёлка — PlayGamely</title>
+<meta name="color-scheme" content="light dark">
+<script src="theme.js"></script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="playgamely-layout.css">
+<link rel="stylesheet" href="/portal-design.css">
+<link rel="stylesheet" href="/collection-v4.css">
+<link rel="stylesheet" href="/winter.css"><script defer src="/winter.js?v=4"></script>
+<link rel="stylesheet" href="/tree.css"></head>
+<body class="pg-page pg-secondary-page">
+<header class="top pg-header"><div class="w top-in">
+  <a class="logo pg-logo" href="index.html" aria-label="PlayGamely, на главную"><svg aria-hidden="true" class="pad" viewBox="0 0 13 11" fill=currentColor><path fill-rule="evenodd" d="M2 0h1v1H2zm8 0h1v1h-1zM3 1h1v1H3zm6 0h1v1H9zM2 2h9v1h1v2h1v5H9V8H4v2H0V5h1V3h1zm1 2v1H2v1h1v1h1V6h1V5H4V4zm6 0v1h1V4zM8 6v1h1V6z"/></svg><span>Play<b>Gamely</b></span></a>
+  <nav class="pg-nav" aria-label="Основная навигация"><a href="/#all">Игры</a><a href="/gamejam">Геймджем</a><a aria-current="page" class="fir-nav" href="/tree">Общая ёлка</a></nav>
+  <form class="search" id="searchForm" action="index.html" role="search">
+    <input id="q" name="q" type="search" placeholder="Найти игру…" autocomplete="off" aria-label="Поиск игр">
+  </form>
+  <a class="btn" id="login" href="login.html">Войти</a>
+</div></header>
+
+<main class="w fir-page">
+<section class="grove">
+<div class="fir-head"><div><small>Зима • PlayGamely</small><h1>Общая ёлка</h1></div><strong id="total">❄</strong></div>
+<div class="fir-art"><svg aria-hidden="true" class="evergreen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 228">
+<defs>
+ <linearGradient id="pine" x2=".85" y2=".8"><stop stop-color="#8af7bc"/><stop offset=".45" stop-color="#189977"/><stop offset="1" stop-color="#073f4a"/></linearGradient>
+ <linearGradient id="ice" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#a2ddff"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#fff9a1"/><stop offset="1" stop-color="#ffb539" stop-opacity="0"/></radialGradient>
+ <g id="branch">
+ <path fill="#092d40" d="M0 0Q30 47 93 80L68 84 76 90 28 95 33 100 0 104 -36 98 -31 94 -80 90 -69 85 -94 80Q-33 49 0 0"/>
+ <path fill="url(#pine)" d="M0 0Q30 47 93 76L68 79 76 85 28 90 33 95 0 99 -36 93 -31 89 -80 85 -69 80 -94 76Q-33 49 0 0"/>
+ <path fill="url(#ice)" d="M-94 76Q-68 63-52 48Q-57 62-68 67Q-43 67-25 54Q-37 68-52 72L-39 74Q-63 83-94 76M93 76Q68 62 49 46Q55 60 65 67Q39 66 25 52Q30 66 55 74L43 76Q70 83 93 76M-30 87Q-14 84 0 69Q9 81 28 87Q9 90 0 85Q-9 92-30 87"/>
+ </g>
+ <g id="bauble"><circle r="7" fill="#06283c" opacity=".55" cy="2"/><circle r="6" fill="currentColor"/><circle cx="-2" cy="-2" r="2" fill="white"/></g>
+ <g id="box"><path fill="currentColor" d="M-21 0H21V32H-21Z"/><path fill="#101135" opacity=".35" d="M-21 5H21V12H-21ZM7 12H21V32H7Z"/><rect x="-24" y="-2" width="48" height="10" rx="2" fill="currentColor"/><path stroke="#ffe798" stroke-width="7" d="M0-2V32"/><path d="M0-2C-33-8-13-28 0-2C13-28 33-8 0-2" stroke="#ffe798" stroke-width="4" fill="none"/></g>
+ <path id="spark" fill="#fffdb0" d="M0-8 2-2 7 0 2 2 0 8 -2 2 -7 0 -2-2Z"/>
+</defs>
+<style>@media(prefers-reduced-motion:no-preference){.light{animation:blink 1.6s ease-in-out infinite alternate}.other{animation-delay:-1.6s}@keyframes blink{from{opacity:.38}to{opacity:1}}}</style>
+<ellipse cx="120" cy="208" rx="113" ry="11" fill="#8ae3ff" opacity=".18"/>
+<use href="#branch" x="120" y="103"/>
+<use href="#branch" transform="translate(120 73) scale(.85)"/>
+<use href="#branch" transform="translate(120 46) scale(.68)"/>
+<use href="#branch" transform="translate(120 23) scale(.49)"/>
+<path d="M85 65Q119 87 152 64M72 105Q114 127 169 96M53 147Q117 172 187 139" fill="none" stroke="#ffcc58" stroke-width="2"/>
+<g class="light fir-star"><circle cx="120" cy="26" r="32" fill="url(#glow)"/><use href="#spark" x="57" y="77"/><use href="#spark" x="121" y="77"/><use href="#spark" x="186" y="118"/><use href="#spark" x="101" y="157"/></g>
+<g class="light other"><use href="#spark" x="188" y="54"/><use href="#spark" x="75" y="99"/><use href="#spark" x="142" y="131"/><use href="#spark" x="32" y="145"/></g>
+<g class="fir-star"><path fill="#ffb43c" stroke="#fff0a0" stroke-width="2" d="M120 5L126 18 141 20 130 31 133 45 120 38 107 45 110 31 99 20 114 18Z"/><path fill="#fffcac" d="M120 5V26L99 20 114 18ZM120 26L133 45 130 31 141 20Z"/>
+</g><use href="#box" transform="translate(55 174) rotate(-6)" color="#a072ff"/><use href="#box" transform="translate(183 174) rotate(6)" color="#23cfe9"/><use href="#box" transform="translate(105 186) scale(1.13)" color="#ff4764"/>
+</svg>
+<div id="branches"></div></div>
+<p id="starText">Звезда зажжётся после 10 игрушек</p>
+</section>
+<aside class="fir-side">
+<section><small id="stock">Загрузка…</small><h2>Укрась ёлку</h2>
+<p>Выбери игрушку и нажми на ветку. Твои украшения подсвечены зелёным.</p>
+<div id="toys"></div><button class="put" id="hang" disabled>Повесить игрушку</button>
+<a class="put" id="more" hidden href="/#all">Выбрать игру →</a>
+<p id="info" role="status"></p></section>
+<section class="fir-prize">
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="/profile-art/aurora-still.svg"><img src="/profile-art/aurora.svg" alt=""></picture>
+<div><small id="progress">Рамка за 3 игрушки</small><h3>Северное сияние</h3>
+<progress max="3" value="0" id="earned"></progress>
+<button class="put" id="wear" hidden>Надеть рамку</button></div>
+</section><a href="/account#shop">Витрина и подарки →</a></aside></main>
+<script src="/app.js?v=fir5"></script><script src="/tree.js"></script></body></html>
