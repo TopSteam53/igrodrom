@@ -1,54 +1,99 @@
 Igr.initHeader();
 (() => {
+  'use strict';
   const el=id=>document.getElementById(id);
-  const toys=Array.from({length:9},(_,i)=>'/toy'+i+'.svg');
   const names=['Рубиновый шар','Золотая звезда','Льдинка','Колокольчик','Аметист','Сердце','Пингвин','Пряник','Снегирь'];
-  let toy=0, branch=0, busy=false, state, version=0;
-  function option(parent,i,caption,title,change) {
-    const btn=document.createElement('button');
-    btn.title=title;btn.type='button';
-    if (parent==='toys') {const img=new Image();img.src=caption;img.alt='';btn.append(img);}
-    else btn.textContent=caption;
-    btn.setAttribute('aria-label',title);
-    btn.setAttribute('aria-pressed',i===0);
-    btn.onclick=()=>{
-      change(i);
-      for (const child of el(parent).children) child.setAttribute('aria-pressed',child===btn);
-    };
-    el(parent).append(btn);
-    return btn;
+  const icon=i=>{
+    const img=new Image();
+    img.src='/toy'+i+'.svg';
+    img.alt='';
+    img.draggable=false;
+    return img;
+  };
+  let toy=0,branch=2,state,busy=false,version=0;
+  const hang=el('hang'),details=document.createElement('div');
+  details.className='selection';
+  details.setAttribute('aria-live','polite');
+  el('toys').after(details);
+  const button=(container,label,fn)=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.setAttribute('aria-label',label);
+    b.title=label;
+    b.onclick=fn;
+    el(container).append(b);
+    return b;
+  };
+  const toys=names.map((name,i)=>{
+    const b=button('toys',name,()=>{if(!busy){toy=i;update()}});
+    b.append(icon(i));
+    return b;
+  });
+  const branches=Array.from({length:48},(_,i)=>button('branches','Ветка '+(i+1),()=>{
+    if(!busy&&!scene.moving()){branch=i;update()}
+  }));
+  const scene=pine(branches,update);
+  function update(){
+    if(branches[branch].hidden){
+      const same=branches.map((b,i)=>i).filter(i=>!branches[i].hidden&&i%6===branch%6);
+      if(same.length)branch=same.sort((i,j)=>Math.abs(parseFloat(branches[i].style.left)-50)-Math.abs(parseFloat(branches[j].style.left)-50))[0];
+    }
+    toys.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===toy)));
+    branches.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===branch)));
+    const b=branches[branch];
+    const entries=state?.toys.filter(t=>t.branch===branch)||[];
+    const show=!!state?.available;
+    details.textContent=(show?names[toy]+' · ':'')+'Ветка '+(branch+1);
+    if(entries.length){
+      const note=document.createElement('small');
+      note.textContent=entries.map(t=>names[t.toy]+(t.n>1?' ×'+t.n:'')+(t.own?' (твоя)':'')).join(', ');
+      details.append(note);
+    }
+    document.querySelector('.grove').classList.toggle('can-place',show);
+    const ghost=el('branches').querySelector('.preview-toy');
+    if(ghost)ghost.remove();
+    if(show&&b.dataset.count==='0'){
+      const img=icon(toy);
+      img.className='preview-toy';
+      b.append(img);
+    }
+    hang.disabled=!show||busy||b.hidden;
+    hang.textContent=busy?'Вешаем…':'Повесить игрушку';
   }
-  toys.forEach((icon,i)=>option('toys',i,icon,names[i],v=>{toy=v;el("hang").textContent="Повесить · "+names[v];}));
-  const branches=Array.from({length:48},(_,i)=>option('branches',i,'+','Ветка '+(i+1),v=>branch=v));
-  pine(branches);
-  function render(s) {
+  function render(s){
     state=s;
-    el('total').textContent='✦ '+s.total;
-    el('stock').textContent='Доступно игрушек • '+s.available;
+    el('total').textContent='На ёлке · '+s.total;
+    el('stock').textContent=s.signedIn?'Бесплатно · в запасе '+s.available:'Бесплатно для игроков';
     el('earned').value=Math.min(3,s.mine);
-    el('progress').textContent=s.mine>=3?'Рамка получена':'Твои игрушки • '+s.mine+' из 3';
+    el('progress').textContent=s.mine>=3?'Рамка получена':'Рамка за 3 игрушки · '+s.mine+' из 3';
     el('wear').hidden=s.mine<3;
-    el('hang').hidden=!s.available;
-    el('hang').disabled=busy;
+    hang.hidden=!s.available;
     el('more').hidden=!!s.available;
     el('more').href=s.signedIn?'/#all':'/login?next=/tree';
     el('more').textContent=s.signedIn?'Выбрать игру →':'Войти и украсить';
-    el('info').textContent=s.played?'Сегодняшняя игрушка получена. Заходи завтра после 00:00 МСК.':'Первая игрушка бесплатно. Запускай любую игру каждый день и получай ещё одну.';
+    el('info').textContent=s.played?'Сегодняшняя игрушка получена. Следующая — завтра после игры.':'Первая игрушка уже в подарок. Каждый день запускай любую игру и получай ещё одну.';
+    el('starText').textContent=s.total>=10?'Звезда зажглась!':'До зажжения звезды · '+s.total+' из 10';
     document.querySelector('.grove').classList.toggle('lit',s.total>=10);
-    el('starText').textContent=s.total>=10?'★ Звезда зажглась благодаря вам!':'До зажигания звезды • '+s.total+' / 10';
     branches.forEach((b,i)=>{
       const rows=s.toys.filter(t=>t.branch===i);
+      const count=rows.reduce((sum,t)=>sum+Number(t.n||1),0);
+      const own=rows.find(t=>t.own&&t.toy===toy)||rows.find(t=>t.own);
+      b.dataset.count=String(count);
+      b.classList.toggle('own',!!own);
       b.replaceChildren();
-      if (!rows.length) b.textContent='+';
-      for (const t of rows) {
-        const span=document.createElement('span');
-        const img=new Image(); img.alt=names[t.toy]; img.src=toys[t.toy]; span.append(img); if(t.n>1)span.append('×'+t.n);
-        span.classList.toggle('own',!!t.own);
-        span.title=names[t.toy]+' • твоих '+t.own;
-        b.append(span);
+      if(count){
+        b.append(icon((own||rows[0]).toy));
+        if(count>1){
+          const mark=document.createElement('b');
+          mark.textContent=count>99?'99+':String(count);
+          b.append(mark);
+        }
       }
-      b.setAttribute('aria-label','Ветка '+(i+1)+' • '+b.textContent);
+      b.title='Ветка '+(i+1)+(count?' · '+rows.map(t=>names[t.toy]+' ×'+t.n).join(', '):' · свободна');
+      b.setAttribute('aria-label',b.title+(own?' · есть твоя игрушка':''));
     });
+    scene.update(s.total>=10);
+    update();
   }
   async function request(url,body) {
     const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
@@ -62,13 +107,15 @@ Igr.initHeader();
     try {const s=await request('/api/tree'); if(v===version)render(s);}
     catch {if(!state) el('stock').textContent='Не удалось загрузить ёлку. Повторяем…';}
   }
-  el('hang').onclick=async()=>{
-    if (busy||!state?.available)return;
-    if(branches[branch].hidden){el('info').textContent='Выбери видимую ветку на ёлке';return;}
-    busy=true; version++; el('hang').disabled=true;
-    try {render(await request('/api/tree',{toy,branch}));}
-    catch(e) {el('info').textContent=e.message;}
-    finally {busy=false;el('hang').disabled=false;}
+  hang.onclick=async()=>{
+    if(busy||!state?.available||scene.moving()||branches[branch].hidden)return;
+    busy=true; version++; update();
+    try{
+      const s=await request('/api/tree',{toy,branch});
+      render(s);
+      el('info').textContent='Игрушка на ёлке! '+(s.mine===3?'Открыта рамка «Северное сияние».':el('info').textContent);
+    }catch(e){el('info').textContent=e.message}
+    finally{busy=false;update()}
   };
   el('wear').onclick=async()=>{
     try {
@@ -76,6 +123,7 @@ Igr.initHeader();
       location.href='/account#shop';
     } catch(e) {el('info').textContent=e.message;}
   };
+  update();
   load();
   setInterval(load,20000);
   document.addEventListener('visibilitychange',load);

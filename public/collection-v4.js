@@ -3,12 +3,35 @@
   if (!root) return;
   const shop = !!document.getElementById('shopStage');
   const now = new Date();
-  if (!shop && now.getMonth() !== 11 && !(now.getMonth() === 0 && now.getDate() <= 14)) return;
   if(!shop){
-    root.innerHTML=`<a class="fir" href="/tree"><img src="/fir-v4.svg" alt="Общая ёлка"></a>
-      <div class="pg-intro"><small>Бесплатные игрушки</small><h2>Общая ёлка</h2><a href="/tree">Украсить ёлку →</a><a class="shop-link" href="/account#shop">Новые аватарки ↗</a></div>
-      <a class="free-toys" href="/tree" aria-label="Выбрать игрушку">${[6,0,7,1,8,3].map(i=>'<img alt="" src="/toy'+i+'.svg">').join('')}</a>`;
-    root.hidden=false;
+    const promo=document.querySelector('.pg-promo');
+    const jam=document.getElementById('jamHome');
+    if(!promo||!jam)return;
+    const dates=now.getMonth()===11||(now.getMonth()===0&&now.getDate()<=14);
+    const aside=document.createElement('div');
+    aside.className='billboard';
+    promo.append(aside);
+    aside.append(jam);
+    if(dates||root.hasAttribute('data-winter-preview')){
+      root.setAttribute('aria-label','Общая ёлка');
+      root.innerHTML='<a class="square-link" href="/tree"><canvas width="500" height="435" aria-hidden="true"></canvas><strong>Общая ёлка</strong><span>Игрушки в подарок</span><b>Украсить →</b></a>';
+      aside.append(root);
+      root.hidden=false;
+      const paint=()=>{if(typeof pine==='function')pine([],null,root.querySelector('canvas'))};
+      if(typeof pine==='function')paint();
+      else {
+        const script=document.createElement('script');
+        script.src='/pine.js?v=square1';
+        script.onload=paint;
+        document.head.append(script);
+      }
+    }
+    const storeLink=document.createElement('a');
+    storeLink.className='window-link';
+    storeLink.href='/account#shop';
+    storeLink.textContent='Витрина';
+    const nav=document.querySelector('.home-nav');
+    if(nav&&!nav.querySelector('[href="/account#shop"]'))nav.append(storeLink);
     return;
   }
   const themes = [

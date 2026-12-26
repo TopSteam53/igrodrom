@@ -10,9 +10,9 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="playgamely-layout.css">
 <link rel="stylesheet" href="/portal-design.css">
-<link rel="stylesheet" href="/collection-v4.css">
-<link rel="stylesheet" href="/winter.css"><script defer src="/winter.js?v=4"></script>
-<link rel="stylesheet" href="/tree.css?v=7"></head>
+<link rel="stylesheet" href="/collection-v4.css?v=square1">
+<link rel="stylesheet" href="/winter.css"><script defer src="/winter.js?v=square1"></script>
+<link rel="stylesheet" href="/tree.css?v=square1"></head>
 <body class="pg-page pg-secondary-page">
 <header class="top pg-header"><div class="w top-in">
   <a class="logo pg-logo" href="index.html" aria-label="PlayGamely, на главную"><svg aria-hidden="true" class="pad" viewBox="0 0 13 11" fill=currentColor><path fill-rule="evenodd" d="M2 0h1v1H2zm8 0h1v1h-1zM3 1h1v1H3zm6 0h1v1H9zM2 2h9v1h1v2h1v5H9V8H4v2H0V5h1V3h1zm1 2v1H2v1h1v1h1V6h1V5H4V4zm6 0v1h1V4zM8 6v1h1V6z"/></svg><span>Play<b>Gamely</b></span></a>
@@ -25,15 +25,15 @@
 
 <main class="w fir-page">
 <section class="grove">
-<div class="fir-head"><div><small>Зима • PlayGamely</small><h1>Общая ёлка</h1></div><strong id="total">❄</strong></div>
-<div class="fir-art"><canvas width="1000" height="1000" id="pine" aria-label="Поверните ёлку перетаскиванием"></canvas><span class="topstar">★</span>
+<div class="fir-head"><div><h1>Общая ёлка</h1></div><strong id="total">…</strong></div>
+<div class="fir-art"><canvas width="1200" height="1044" id="pine" tabindex="0" aria-label="Вращайте ёлку пальцем, мышью или стрелками"></canvas>
 <button id="left" aria-label="Повернуть влево">‹</button><button id="right" aria-label="Повернуть вправо">›</button><div id="branches"></div></div>
-<p id="starText">Звезда зажжётся после 10 игрушек</p>
+<p id="starText" aria-live="polite">Звезда зажжётся после 10 игрушек</p>
 </section>
 <aside class="fir-side">
-<section><small id="stock">Загрузка…</small><h2>Укрась ёлку</h2>
-<p>Все игрушки бесплатные. Поверни ёлку и выбери ветку. Твои украшения подсвечены зелёным.</p>
-<div id="toys"></div><button class="put" id="hang" disabled>Повесить игрушку</button>
+<section><small id="stock">Загрузка…</small><h2>Выбери игрушку</h2>
+<p>Поверни ёлку и нажми на огонёк. Зелёным отмечены твои игрушки.</p>
+<div id="toys" aria-label="Бесплатные игрушки" role="group"></div><button class="put" id="hang" disabled>Повесить игрушку</button>
 <a class="put" id="more" hidden href="/#all">Выбрать игру →</a>
 <p id="info" role="status"></p></section>
 <section class="fir-prize">
@@ -41,5 +41,5 @@
 <div><small id="progress">Рамка за 3 игрушки</small><h3>Северное сияние</h3>
 <progress max="3" value="0" id="earned"></progress>
 <button class="put" id="wear" hidden>Надеть рамку</button></div>
-</section><a href="/account#shop">Витрина и подарки →</a></aside></main>
-<script src="/app.js?v=fir5"></script><script src="/pine.js"></script><script src="/tree.js?v=7"></script></body></html>
+</section><a href="/account#shop">Витрина профиля →</a></aside></main>
+<script src="/app.js?v=fir5"></script><script src="/pine.js?v=square1"></script><script src="/tree.js?v=square1"></script></body></html>

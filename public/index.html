@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Gamely — бесплатные игры онлайн</title>
+<title>PlayGamely — бесплатные игры онлайн</title>
 <meta name="description" content="Бесплатные браузерные игры без скачивания и регистрации: аркады, головоломки, три в ряд и другие.">
 <meta name="color-scheme" content="light dark">
 <meta name="yandex-verification" content="3749338b4af2040b">
@@ -14,11 +14,11 @@
 <link rel="stylesheet" href="home.css">
 <link rel="stylesheet" href="winter.css">
 <link rel="stylesheet" href="festive.css">
-<script defer src="winter.js"></script>
+<script defer src="winter.js?v=square1"></script>
 <link id="pg-winter-v3" rel="stylesheet" href="/winter-portal-v3.css">
-<link rel="stylesheet" href="/collection-v4.css">
-<script defer src="/collection-v4.js?v=7"></script>
-<link rel="stylesheet" href="/tree.css">
+<link rel="stylesheet" href="/collection-v4.css?v=square1">
+<script defer src="/collection-v4.js?v=square1"></script>
+<link rel="stylesheet" href="/tree.css?v=square1">
 <link rel="stylesheet" href="/festival.css">
 </head>
 <body class="home-page">
@@ -245,7 +245,7 @@ function render() {
   const list = games.filter(visibleGame).sort(SORTS[state.sort]);
   $('randomGame').disabled = !list.length;
   $('allTitle').textContent = onlySaved ? 'Избранное' : state.q ? `Поиск: «${state.q}»` : state.cat || 'Все игры';
-  document.title = state.q ? `«${state.q}» — Gamely` : state.cat ? `${state.cat} — играть онлайн бесплатно | Gamely` : 'Gamely — бесплатные игры онлайн';
+  document.title = state.q ? `«${state.q}» — PlayGamely` : state.cat ? `${state.cat} — играть онлайн бесплатно | PlayGamely` : 'PlayGamely — бесплатные игры онлайн';
   const homeAdEligible = !filtering && list.length > 0;
   $('gridStart').innerHTML = list.length ? list.map(tile).join('')
     : onlySaved ? '<div class="empty">Здесь пока нет подходящих игр. Нажмите на сердечко в каталоге, чтобы добавить игру.</div>'
@@ -285,7 +285,7 @@ function gameSlide(g, i, n) {
   return `<article class="hero-slide pg-game" aria-roledescription="слайд" aria-label="${i + 1} из ${n}">
       <div class="hero-bg"><img src="${esc(g.cover_url)}" alt="" onerror="this.remove()"></div>
       <div class="hero-text">
-        <div class="hero-kicker"><span>★　ВЫБОР РЕДАКЦИИ</span><span class="age">${esc(g.age || '0+')}</span>${rating(g) !== null ? `<span>Нравится ${rating(g)} %</span>` : ''}</div>
+        <div class="hero-kicker"><span>Выбор редакции</span><span class="age">${esc(g.age || '0+')}</span>${rating(g) !== null ? `<span>Нравится ${rating(g)} %</span>` : ''}</div>
         <h2 class="hero-title ${g.title.length>16?'long':''}">${esc(g.title)}</h2>
         <p class="hero-desc">${esc(g.short_description || g.description || g.genre)}</p>
         <a class="btn play-btn md" href="${Igr.withParam(url, 'play=1')}">▶　Играть</a> ${likeButton(g)}
